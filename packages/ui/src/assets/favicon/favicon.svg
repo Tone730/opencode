@@ -1,7 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512"><svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="512" height="512" fill="#131010"></rect>
-<path d="M320 224V352H192V224H320Z" fill="#5A5858"></path>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z" fill="white"></path>
-</svg><style>@media (prefers-color-scheme: light) { :root { filter: none; } }
-@media (prefers-color-scheme: dark) { :root { filter: none; } }
-</style></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="44" y1="32" x2="468" y2="488" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#15172B"/>
+      <stop offset="1" stop-color="#080B14"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="94" y1="112" x2="416" y2="402" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22D3EE"/>
+      <stop offset=".52" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#A855F7"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <path d="M82 132h78l53 196 42-135h44l42 135 53-196h78l-86 270h-76l-33-105-33 105h-76L82 132Z" fill="url(#mark)"/>
+  <path d="m365 86 18 39 39 18-39 18-18 39-18-39-39-18 39-18 18-39Z" fill="#22D3EE"/>
+</svg>
