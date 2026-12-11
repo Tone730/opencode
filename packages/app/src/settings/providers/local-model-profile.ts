@@ -210,7 +210,7 @@ export type LocalServerRecommendation = {
  * filenames. GPU layer counts are targets, not architecture-independent facts.
  */
 export function recommendLocalServerSettings(modelPath: string, profile: LocalModelProfile): LocalServerRecommendation {
-  const matches = [...modelPath.matchAll(/(?:^|[^a-z0-9.])(\\d+(?:\\.\\d+)?)\\s*b(?:$|[^a-z0-9])/gi)]
+  const matches = [...modelPath.matchAll(/(?:^|[^a-z0-9.])(\d+(?:\.\d+)?)\s*b(?:$|[^a-z0-9])/gi)]
   const parameterBillions = matches.length ? Number(matches[0]![1]) : undefined
   const constrained = profile.systemRamGB <= 16 || profile.vramGB <= 12
 
