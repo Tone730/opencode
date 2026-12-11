@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const windowsAmd = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
 
@@ -77,4 +77,13 @@ test("saved inference profiles replace case-insensitive names and can be removed
   expect(updated).toHaveLength(1)
   expect(updated[0]).toMatchObject({ name: "amd daily", modelPath: "b.gguf", port: "12346" })
   expect(removeLocalInferenceProfile(updated, "AMD DAILY")).toEqual([])
+})
+
+
+test("GGUF variant assessment distinguishes GPU fit, CPU offload, and oversized files", () => {
+  const gb = 1024 ** 3
+  expect(assessLocalModelVariant(5 * gb, windowsAmd)).toMatchObject({ status: "gpu-fit", availableVramGB: 10, availableSystemRamGB: 12 })
+  expect(assessLocalModelVariant(12 * gb, windowsAmd).status).toBe("cpu-offload")
+  expect(assessLocalModelVariant(24 * gb, windowsAmd).status).toBe("not-recommended")
+  expect(assessLocalModelVariant(0, windowsAmd).status).toBe("unknown")
 })
