@@ -1,6 +1,7 @@
 import { Component, For, onCleanup, onMount, Show, createSignal } from "solid-js"
 import { SettingsRow } from "@/settings/row"
 import { SettingsList } from "@/settings/list"
+import { OpenCodeLogo } from "@/providers/opencode-logo"
 import { clearBackgroundMedia, loadBackgroundMedia, saveBackgroundMedia } from "./background"
 
 const LOGO_KEY = "wicked-code.custom-logo"
@@ -178,7 +179,9 @@ export const BrandingSettings: Component = () => {
       <SettingsList>
         <SettingsRow title="App logo" description="Use the Wicked Code mark or upload your own image.">
           <div class="flex items-center gap-3">
-            {logo() && <img src={logo()} alt="Custom app logo preview" class="h-8 w-8 rounded object-contain" />}
+            <Show when={logo()} fallback={<OpenCodeLogo class="h-8 w-8" />}>
+              <img src={logo()} alt="Custom app logo preview" class="h-8 w-8 rounded object-contain" />
+            </Show>
             <label class="cursor-pointer rounded-md border border-v2-border-border-base px-3 py-1.5 text-12-medium hover:bg-v2-background-bg-hover">
               Upload logo
               <input class="sr-only" type="file" accept="image/*" onChange={(event) => { const input = event.currentTarget; void upload("logo", input.files?.[0]).finally(() => { input.value = "" }) }} />
