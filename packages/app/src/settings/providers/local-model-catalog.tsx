@@ -1,7 +1,8 @@
 import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
-import { For } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
+import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
 
 const groups = [
@@ -64,9 +65,63 @@ const groups = [
   },
 ] as const
 
-export function LocalModelCatalog() {
+type InstallJob = { id?: string; status: "starting" | "running" | "done" | "error" | "cancelled"; output: string }
+
+export function LocalModelCatalog(props: { directory?: string }) {
+  const server = useServerSDK()
+  const [jobs, setJobs] = createSignal<Record<string, InstallJob>>({})
+  const location = () => (props.directory ? { directory: props.directory } : undefined)
+  const update = (id: string, job: InstallJob) => setJobs((current) => ({ ...current, [id]: job }))
+
+  const install = async (model: string) => {
+    if (jobs()[model]?.status === "running" || jobs()[model]?.status === "starting") return
+    update(model, { status: "starting", output: "Starting Ollama download…" })
+    try {
+      const created = await server.api.shell.create({
+        command: \`ollama pull \${model}\`,
+        cwd: props.directory,
+        location: location(),
+        timeout: 30 * 60 * 1000,
+        metadata: { purpose: "wicked-code-model-install", model },
+      })
+      const id = created.data.id
+      update(model, { id, status: "running", output: "Connected to Ollama. Waiting for download output…" })
+      let cursor = 0
+      while (true) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id, location: location() }),
+          server.api.shell.output({ id, location: location(), cursor, limit: 24_000 }),
+        ])
+        cursor = page.data.cursor
+        const output = page.data.output
+        update(model, { id, status: state.data.status === "running" ? "running" : state.data.exit === 0 ? "done" : "error", output: output || "Downloading model…" })
+        if (state.data.status !== "running") {
+          if (state.data.exit === 0) showToast({ variant: "success", title: "Model installed", description: \`\${model} is ready in Ollama.\` })
+          else showToast({ title: "Model installation failed", description: output || \`ollama pull \${model} exited with code \${state.data.exit ?? "unknown"}.\` })
+          break
+        }
+        await new Promise((resolve) => setTimeout(resolve, 900))
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      update(model, { status: "error", output: message })
+      showToast({ title: "Could not install model", description: message })
+    }
+  }
+
+  const cancel = async (model: string) => {
+    const job = jobs()[model]
+    if (!job?.id) return
+    try {
+      await server.api.shell.remove({ id: job.id, location: location() })
+      update(model, { ...job, status: "cancelled", output: job.output + "\nDownload cancelled." })
+    } catch (error) {
+      showToast({ title: "Could not cancel download", description: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
   const copy = async (id: string) => {
-    const command = `ollama run ${id}`
+    const command = \`ollama pull \${id}\`
     try {
       await navigator.clipboard.writeText(command)
       showToast({ variant: "success", title: "Ollama command copied", description: command })
@@ -74,12 +129,11 @@ export function LocalModelCatalog() {
       showToast({ title: "Could not copy command", description: "Copy this command manually: " + command })
     }
   }
-
   return (
     <div class="settings-section" data-component="local-model-catalog">
       <h3 class="settings-section-title">Wicked Code model library</h3>
       <p class="settings-provider-description">
-        Run a model through Ollama. The run command automatically downloads a model if it is missing, then starts it locally. Exit the model when ready; installed models are discovered by Wicked Code automatically.
+        Install models directly from Wicked Code. Downloads run through the local server shell, show live Ollama output, and can be cancelled. Ollama must already be installed and running on the machine that hosts Wicked Code.
       </p>
       <For each={groups}>
         {(group) => (
@@ -102,10 +156,39 @@ export function LocalModelCatalog() {
                         Model details
                       </a>
                     </div>
-                    <Button size="normal" variant="ghost-muted" onClick={() => void copy(model.id)}>
-                      <Icon name="copy" />
-                      Copy run command
-                    </Button>
+                    <div class="flex flex-col items-end gap-1">
+                      <Show
+                        when={jobs()[model.id]?.status === "running" || jobs()[model.id]?.status === "starting"}
+                        fallback={
+                          <Button size="normal" variant="ghost-muted" onClick={() => void install(model.id)}>
+                            <Icon name="download" />
+                            {jobs()[model.id]?.status === "done" ? "Install again" : "Install locally"}
+                          </Button>
+                        }
+                      >
+                        <Button size="normal" variant="ghost-muted" onClick={() => void cancel(model.id)}>
+                          <Icon name="x" />
+                          Cancel download
+                        </Button>
+                      </Show>
+                      <Button size="normal" variant="ghost-muted" onClick={() => void copy(model.id)}>
+                        <Icon name="copy" />
+                        Copy pull command
+                      </Button>
+                    </div>
+                    <Show when={jobs()[model.id]}>
+                      {(job) => (
+                        <div class="w-full mt-2 rounded-md border border-border-base p-2">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-11-semibold text-v2-text-text-base">{job().status === "done" ? "Installed" : job().status === "error" ? "Installation failed" : job().status === "cancelled" ? "Cancelled" : "Downloading"}</span>
+                            <Show when={job().status === "running" || job().status === "starting"}>
+                              <span class="text-11-regular text-v2-text-text-muted">Live output</span>
+                            </Show>
+                          </div>
+                          <pre class="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-words text-11-regular text-v2-text-text-muted">{job().output}</pre>
+                        </div>
+                      )}
+                    </Show>
                   </div>
                 )}
               </For>
