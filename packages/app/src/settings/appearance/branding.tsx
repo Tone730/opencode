@@ -99,7 +99,7 @@ export const BrandingSettings: Component = () => {
 
   const chooseBackground = async (value: string) => {
     try {
-      await clearBackgroundMedia()
+      await clearBackgroundMedia().catch(() => {})
       localStorage.setItem(BACKGROUND_KEY, value)
       setBackground(value)
       applyBackground(value)
