@@ -4,7 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { localInferenceDefaults, recommendLocalModels } from "./local-model-profile"
+import { localInferenceDefaults, localInferencePresets, recommendLocalModels, resolveLocalInferencePreset } from "./local-model-profile"
 
 const groups = [
   {
@@ -528,6 +528,22 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <p class="text-11-regular text-v2-text-text-muted">Runs llama-server on 127.0.0.1 only. Choose a GGUF file from the inventory above and start the local API.</p>
           </div>
           <input class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base" aria-label="GGUF model path" placeholder="%LOCALAPPDATA%\\WickedCode\\models\\repository\\model.gguf" value={serverModelPath()} onInput={(event) => setServerModelPath(event.currentTarget.value)} />
+          <div class="flex flex-col gap-2">
+            <span class="text-11-semibold text-v2-text-text-base">Performance presets</span>
+            <div class="flex flex-wrap gap-2">
+              <For each={localInferencePresets}>
+                {(preset) => (
+                  <Button size="normal" variant="secondary" onClick={() => {
+                    const resolved = resolveLocalInferencePreset(preset.id, standaloneProfile)
+                    setServerContext(String(resolved.contextTokens))
+                    setServerGpuLayers(String(resolved.gpuLayers))
+                    showToast({ variant: "success", title: `${resolved.label} preset applied`, description: resolved.description })
+                  }}>{preset.label}</Button>
+                )}
+              </For>
+            </div>
+            <p class="text-11-regular text-v2-text-text-muted">Presets adjust context and GPU layer targets. Actual offload depends on model architecture, quantization, driver, and available memory.</p>
+          </div>
           <div class="grid grid-cols-3 gap-2">
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Port<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverPort()} onInput={(event) => setServerPort(event.currentTarget.value)} /></label>
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Context<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverContext()} onInput={(event) => setServerContext(event.currentTarget.value)} /></label>
