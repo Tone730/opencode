@@ -4,7 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { assessLocalModelVariant, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const groups = [
   {
@@ -110,6 +110,27 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const standaloneDefaults = localInferenceDefaults(standaloneProfile())
   const standaloneModels = recommendLocalModels(standaloneProfile())
   const update = (id: string, job: InstallJob) => setJobs((current) => ({ ...current, [id]: job }))
+  const inferencePlan = () => {
+    const path = serverModelPath().replace(/\\\\/g, "/").split("/").pop()?.toLowerCase()
+    const selected = ggufVariants().find((variant) => variant.filename.toLowerCase() === path)
+    if (!selected) return undefined
+    return planLocalInference({
+      modelBytes: selected.sizeBytes,
+      profile: standaloneProfile(),
+      requestedContext: Number(serverContext()) || standaloneDefaults.contextTokens,
+    })
+  }
+  const applyInferencePlan = () => {
+    const plan = inferencePlan()
+    if (!plan) {
+      showToast({ title: "Model size unavailable", description: "Find GGUF variants for this repository or select a model with known file size first." })
+      return
+    }
+    setServerContext(String(plan.contextTokens))
+    setServerGpuLayers(String(plan.gpuLayers))
+    showToast({ variant: "success", title: "Inference settings optimized", description: `${plan.contextTokens.toLocaleString()} context · ${plan.gpuLayers} GPU layers · ${plan.threads} CPU threads` })
+  }
+
   const selectedVariantAssessment = () => {
     const selected = ggufVariants().find((variant) => variant.filename === ggufFilename())
     return selected ? assessLocalModelVariant(selected.sizeBytes, standaloneProfile()) : undefined
@@ -717,6 +738,17 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <p class="text-11-regular text-v2-text-text-muted">Saved locally in this browser. Profiles are not synced to other devices or exported automatically.</p>
           </div>
           <div class="flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-11-semibold text-v2-text-text-base">Automatic memory optimization</span>
+              <Button size="normal" variant="secondary" disabled={!serverModelPath().trim()} onClick={applyInferencePlan}><Icon name="gauge" />Optimize settings</Button>
+            </div>
+            <Show when={inferencePlan()}>{(plan) => (
+              <div class="rounded-md border border-border-base p-2 flex flex-col gap-1">
+                <div class="flex flex-wrap gap-2"><Badge>{plan().cpuOffload ? "CPU offload expected" : "GPU-first plan"}</Badge><Badge>{plan().contextTokens.toLocaleString()} context</Badge><Badge>{plan().threads} CPU threads</Badge></div>
+                <p class="text-11-regular text-v2-text-text-muted">Estimated weights + KV cache: {plan().estimatedTotalGB.toFixed(1)} GB · GPU budget {plan().gpuBudgetGB.toFixed(1)} GB · system RAM budget {plan().systemBudgetGB.toFixed(1)} GB · target GPU layers {plan().gpuLayers}.</p>
+                <Show when={plan().warnings.length > 0}><ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={plan().warnings}>{(warning) => <li>{warning}</li>}</For></ul></Show>
+              </div>
+            )}</Show>
             <span class="text-11-semibold text-v2-text-text-base">Performance presets</span>
             <div class="flex flex-wrap gap-2">
               <Button size="normal" variant="secondary" disabled={!serverModelPath().trim()} onClick={() => {
