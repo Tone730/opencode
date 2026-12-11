@@ -62,7 +62,7 @@ export function recommendLocalModels(profile: LocalModelProfile): LocalModelReco
 export function localInferenceDefaults(profile: LocalModelProfile) {
   const lowMemory = profile.systemRamGB <= 16
   return {
-    backend: profile.platform === "windows" && (profile.gpuVendor === "amd" || profile.gpuVendor === "nvidia") ? "llama.cpp Vulkan" : "llama.cpp",
+    backend: profile.platform === "windows" && profile.gpuVendor === "nvidia" ? "llama.cpp CUDA (driver-compatible) / Vulkan fallback" : profile.platform === "windows" && profile.gpuVendor === "amd" ? "llama.cpp Vulkan" : "llama.cpp",
     format: "GGUF",
     quantization: "Q4_K_M",
     contextTokens: lowMemory ? 4096 : 8192,
@@ -75,7 +75,7 @@ export function localInferenceDefaults(profile: LocalModelProfile) {
       "Let llama.cpp auto-select GPU layers, then reduce GPU layers if Windows reports allocation failures.",
       "Keep at least 2 GB of VRAM free for the display driver and desktop.",
       "Use Vulkan on Windows for both AMD Radeon and NVIDIA GeForce GPUs; it avoids making either vendor depend on the other vendor’s compute stack.",
-      "Keep the runtime backend modular: NVIDIA CUDA can be added as an optional optimized backend, while Vulkan remains the cross-vendor fallback.",
+      "On Windows, prefer NVIDIA CUDA 13.5 with driver 580+ or CUDA 12.4 with driver 525+; fall back to Vulkan if a matching official runtime is unavailable.",
     ],
   } as const
 }
