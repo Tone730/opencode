@@ -53,6 +53,7 @@ function QueryProvider(props: ParentProps) {
 
 const WICKED_BACKGROUND_KEY = "wicked-code.custom-background"
 const WICKED_BRANDING_EVENT = "wicked-code-branding-change"
+const WICKED_BACKGROUND_OPACITY_KEY = "wicked-code.background-opacity"
 
 let wickedBackgroundUrl: string | undefined
 let wickedBackgroundRevision = 0
@@ -107,6 +108,11 @@ async function applyWickedBackground() {
       const media = document.createElement(blob.type.startsWith("video/") ? "video" : "img")
       media.id = "wicked-code-background-media"
       media.setAttribute("aria-hidden", "true")
+      let opacity = 32
+      try {
+        const savedOpacity = Number(localStorage.getItem(WICKED_BACKGROUND_OPACITY_KEY) ?? "32")
+        if (Number.isFinite(savedOpacity)) opacity = Math.max(10, Math.min(80, savedOpacity))
+      } catch {}
       Object.assign(media.style, {
         position: "fixed",
         inset: "0",
@@ -115,7 +121,7 @@ async function applyWickedBackground() {
         objectFit: "cover",
         pointerEvents: "none",
         zIndex: "0",
-        opacity: "0.32",
+        opacity: String(opacity / 100),
       })
       if (media instanceof HTMLVideoElement) {
         media.src = url
