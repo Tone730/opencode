@@ -6,6 +6,7 @@ import { ResizeHandle } from "@opencode/ui/resize-handle"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import { Titlebar } from "@/shell/titlebar/titlebar"
+import { OpenCodeLogo } from "@/providers/opencode-logo"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ToastRegion } from "@/shell/notifications/toast"
 import { createTipToasts } from "@/tips/model"
@@ -94,7 +95,7 @@ function SettingsWindowShell(props: ParentProps) {
         "--shell-bottom-inset": "8px",
       }}
     >
-      <Title>{`${language.t("sidebar.settings")} · OpenCode`}</Title>
+      <Title>{`${language.t("sidebar.settings")} · Wicked Code`}</Title>
       <Show when={customTitlebar()}>
         <header
           data-slot="settings-window-titlebar"
@@ -114,8 +115,9 @@ function SettingsWindowShell(props: ParentProps) {
           }}
           data-tauri-drag-region
         >
-          <span class="pointer-events-none truncate text-[13px] font-medium leading-[var(--line-height-compact)] text-v2-text-text-muted">
-            {language.t("sidebar.settings")}
+          <span class="pointer-events-none flex min-w-0 items-center gap-2 truncate text-[13px] font-medium leading-[var(--line-height-compact)] text-v2-text-text-muted">
+            <OpenCodeLogo class="h-4 w-4 shrink-0" />
+            <span class="truncate">{language.t("sidebar.settings")} · Wicked Code</span>
           </span>
         </header>
       </Show>
