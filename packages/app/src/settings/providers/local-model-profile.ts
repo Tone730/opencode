@@ -197,3 +197,54 @@ export function resolveLocalInferencePreset(id: LocalInferencePreset["id"], prof
   }
   return preset
 }
+
+export type LocalServerRecommendation = {
+  parameterBillions?: number
+  contextTokens: number
+  gpuLayers: number
+  description: string
+}
+
+/**
+ * Estimates a conservative llama.cpp starting point from common GGUF model
+ * filenames. GPU layer counts are targets, not architecture-independent facts.
+ */
+export function recommendLocalServerSettings(modelPath: string, profile: LocalModelProfile): LocalServerRecommendation {
+  const matches = [...modelPath.matchAll(/(?:^|[^a-z0-9.])(\\d+(?:\\.\\d+)?)\\s*b(?:$|[^a-z0-9])/gi)]
+  const parameterBillions = matches.length ? Number(matches[0]![1]) : undefined
+  const constrained = profile.systemRamGB <= 16 || profile.vramGB <= 12
+
+  if (parameterBillions === undefined) {
+    return {
+      contextTokens: constrained ? 4096 : 8192,
+      gpuLayers: 99,
+      description: "Model size was not recognized; using the balanced auto-offload starting point.",
+    }
+  }
+
+  if (!constrained) {
+    return {
+      parameterBillions,
+      contextTokens: parameterBillions >= 30 ? 4096 : 8192,
+      gpuLayers: 99,
+      description: "Higher-memory profile: start with automatic GPU offload and adjust after checking server logs.",
+    }
+  }
+
+  if (parameterBillions >= 30) {
+    return { parameterBillions, contextTokens: 2048, gpuLayers: 8, description: "Very large model: minimal GPU offload and 2K context; expect substantial CPU/RAM use and slow generation." }
+  }
+  if (parameterBillions >= 14) {
+    return { parameterBillions, contextTokens: 2048, gpuLayers: 24, description: "Large model: conservative partial offload and 2K context. This may still exceed 16 GB system RAM." }
+  }
+  if (parameterBillions >= 9) {
+    return { parameterBillions, contextTokens: 2048, gpuLayers: 48, description: "Mid-size model: partial GPU offload and 2K context to preserve memory headroom." }
+  }
+  return {
+    parameterBillions,
+    contextTokens: 4096,
+    gpuLayers: 99,
+    description: "Compact model: start with automatic GPU offload and 4K context.",
+  }
+}
+
