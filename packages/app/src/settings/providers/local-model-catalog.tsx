@@ -71,8 +71,51 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const server = useServerSDK()
   const [jobs, setJobs] = createSignal<Record<string, InstallJob>>({})
   const [customModel, setCustomModel] = createSignal("")
+  const [installed, setInstalled] = createSignal<string[]>([])
+  const [inventory, setInventory] = createSignal<"idle" | "loading" | "ready" | "error">("idle")
+  const [inventoryOutput, setInventoryOutput] = createSignal("")
   const location = () => (props.directory ? { directory: props.directory } : undefined)
   const update = (id: string, job: InstallJob) => setJobs((current) => ({ ...current, [id]: job }))
+
+  const refreshInventory = async () => {
+    if (inventory() === "loading") return
+    setInventory("loading")
+    setInventoryOutput("Checking the Ollama runtime…")
+    try {
+      const created = await server.api.shell.create({
+        command: "ollama list",
+        cwd: props.directory,
+        location: location(),
+        timeout: 60_000,
+        metadata: { purpose: "wicked-code-model-inventory" },
+      })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id: created.data.id, location: location() }),
+          server.api.shell.output({ id: created.data.id, location: location(), cursor, limit: 24_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        setInventoryOutput(output || "Waiting for Ollama…")
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || "ollama list failed. Check that Ollama is installed and running.")
+          const rows = output.split(/\\r?\\n/).slice(1).map((line) => line.trim().split(/\\s{2,}/)[0]).filter(Boolean)
+          setInstalled(rows)
+          setInventory("ready")
+          setInventoryOutput(rows.length ? `Found ${rows.length} installed model(s).` : "Ollama is available, but no models are installed yet.")
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+      throw new Error("Timed out while checking Ollama. Try again.")
+    } catch (error) {
+      setInventory("error")
+      setInventoryOutput(error instanceof Error ? error.message : String(error))
+      showToast({ title: "Could not read local models", description: error instanceof Error ? error.message : String(error) })
+    }
+  }
 
   const install = async (model: string) => {
     if (jobs()[model]?.status === "running" || jobs()[model]?.status === "starting") return
@@ -140,6 +183,26 @@ export function LocalModelCatalog(props: { directory?: string }) {
       <p class="settings-provider-description">
         Install models directly from Wicked Code. Downloads run through the local server shell, show live Ollama output, and can be cancelled. Ollama must already be installed and running on the machine that hosts Wicked Code.
       </p>
+      <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-col gap-1">
+            <h4 class="text-13-semibold text-v2-text-text-base">Installed local models</h4>
+            <p class="text-11-regular text-v2-text-text-muted">Read the model inventory from the Ollama runtime on this server.</p>
+          </div>
+          <Button size="normal" variant="ghost-muted" disabled={inventory() === "loading"} onClick={() => void refreshInventory()}>
+            <Icon name="refresh-cw" />
+            {inventory() === "loading" ? "Checking…" : "Refresh"}
+          </Button>
+        </div>
+        <Show when={inventory() === "ready" && installed().length > 0}>
+          <div class="flex flex-wrap gap-1">
+            <For each={installed()}>{(model) => <Badge>{model}</Badge>}</For>
+          </div>
+        </Show>
+        <Show when={inventoryOutput()}>
+          <p class="text-11-regular text-v2-text-text-muted">{inventoryOutput()}</p>
+        </Show>
+      </div>
       <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-2">
         <div class="flex flex-col gap-1">
           <h4 class="text-13-semibold text-v2-text-text-base">Install any Ollama model</h4>
