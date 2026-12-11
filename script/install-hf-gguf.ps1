@@ -2,7 +2,8 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$RepoId,
   [string]$Filename,
-  [string]$Revision = "main"
+  [string]$Revision = "main",
+  [switch]$ListOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -30,6 +31,23 @@ Write-Output "Reading Hugging Face model files for $RepoId ..."
 $apiUri = "https://huggingface.co/api/models/$RepoId?blobs=true"
 $model = Invoke-RestMethod -Uri $apiUri -Headers $headers -Method Get
 $files = @($model.siblings | Where-Object { $_.rfilename -like '*.gguf' -and $_.rfilename -notmatch '(^|[/_-])mmproj([_-]|\.|$)|projector' })
+
+if ($ListOnly) {
+  $variants = @($files | ForEach-Object {
+    $name = [string]$_.rfilename
+    $quant = if ($name -match '(?i)(Q[0-9]+_[KMS]_[A-Z0-9]+|IQ[0-9]+_[A-Z0-9_]+|Q[0-9]+_[0-9]+|Q[0-9]+)') { $Matches[1].ToUpperInvariant() } else { "Unknown" }
+    $size = if ($_.lfs -and $_.lfs.size) { [long]$_.lfs.size } elseif ($_.size) { [long]$_.size } else { 0 }
+    [pscustomobject]@{
+      filename = $name
+      quantization = $quant
+      sizeBytes = $size
+      recommended = ($quant -eq "Q4_K_M")
+    }
+  } | Sort-Object @{ Expression = { if ($_.quantization -eq "Q4_K_M") { 0 } elseif ($_.quantization -match '^Q4') { 1 } elseif ($_.quantization -match '^Q5') { 2 } else { 3 } } }, @{ Expression = { $_.sizeBytes } })
+  if ($variants.Count -eq 0) { throw "No downloadable GGUF model files were found in this repository." }
+  Write-Output ("VARIANTS_JSON:" + ($variants | ConvertTo-Json -Depth 5 -Compress))
+  exit 0
+}
 
 if ([string]::IsNullOrWhiteSpace($Filename)) {
   $preferred = @($files | Where-Object { $_.rfilename -match '(?i)Q4_K_M' } | Sort-Object { $_.rfilename.Length })
