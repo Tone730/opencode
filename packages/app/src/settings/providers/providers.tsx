@@ -16,6 +16,7 @@ import { CONSOLE_INTEGRATION } from "@/providers/connect/dialog-machine"
 import { DialogConnectProvider, useProviderConnectController } from "@/providers/connect/dialog"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { SettingsList } from "@/settings/list"
+import { LocalModelCatalog } from "./local-model-catalog"
 import { activeProviderAccount, identityAccount, providerAccounts, type ProviderAccount } from "./accounts"
 import { AccountNameInput } from "./account-name"
 import { SettingsGoUsage } from "./go-usage"
@@ -608,6 +609,8 @@ export const SettingsProviders: Component<{
             {language.t("dialog.provider.viewAll")}
           </button>
         </div>
+
+        <LocalModelCatalog />
       </div>
     </>
   )
