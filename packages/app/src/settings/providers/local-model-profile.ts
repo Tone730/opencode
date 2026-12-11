@@ -62,7 +62,7 @@ export function recommendLocalModels(profile: LocalModelProfile): LocalModelReco
 export function localInferenceDefaults(profile: LocalModelProfile) {
   const lowMemory = profile.systemRamGB <= 16
   return {
-    backend: profile.platform === "windows" && profile.gpuVendor === "amd" ? "llama.cpp Vulkan" : "llama.cpp",
+    backend: profile.platform === "windows" && (profile.gpuVendor === "amd" || profile.gpuVendor === "nvidia") ? "llama.cpp Vulkan" : "llama.cpp",
     format: "GGUF",
     quantization: "Q4_K_M",
     contextTokens: lowMemory ? 4096 : 8192,
@@ -74,7 +74,8 @@ export function localInferenceDefaults(profile: LocalModelProfile) {
       "Keep context at 4K initially. KV cache grows with context length and can trigger out-of-memory errors.",
       "Let llama.cpp auto-select GPU layers, then reduce GPU layers if Windows reports allocation failures.",
       "Keep at least 2 GB of VRAM free for the display driver and desktop.",
-      "Use Vulkan as the Windows AMD compatibility path; only offer HIP/ROCm when the exact GPU and installed runtime are verified.",
+      "Use Vulkan on Windows for both AMD Radeon and NVIDIA GeForce GPUs; it avoids making either vendor depend on the other vendor’s compute stack.",
+      "Keep the runtime backend modular: NVIDIA CUDA can be added as an optional optimized backend, while Vulkan remains the cross-vendor fallback.",
     ],
   } as const
 }
