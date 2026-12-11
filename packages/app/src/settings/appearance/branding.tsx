@@ -35,6 +35,10 @@ const backgrounds = [
   { id: "space", name: "Deep Space", value: "radial-gradient(ellipse at 20% 15%, rgba(59,130,246,.28), transparent 42%), radial-gradient(ellipse at 80% 85%, rgba(168,85,247,.24), transparent 44%), #080B18" },
   { id: "synthwave", name: "Synthwave", value: "linear-gradient(180deg, rgba(236,72,153,.18), transparent 55%), repeating-linear-gradient(0deg, rgba(168,85,247,.08) 0px, rgba(168,85,247,.08) 1px, transparent 1px, transparent 24px), linear-gradient(135deg, #160D2B, #090B14)" },
   { id: "midnight", name: "Midnight Blue", value: "radial-gradient(ellipse at 50% 100%, rgba(14,165,233,.22), transparent 60%), linear-gradient(135deg, #071526, #090B14)" },
+  { id: "crimson", name: "Crimson Pulse", value: "radial-gradient(ellipse at 15% 20%, rgba(244,63,94,.25), transparent 48%), radial-gradient(ellipse at 85% 80%, rgba(249,115,22,.18), transparent 46%), #100910" },
+  { id: "emerald", name: "Emerald Matrix", value: "radial-gradient(ellipse at 50% 0%, rgba(16,185,129,.24), transparent 58%), repeating-linear-gradient(90deg, rgba(52,211,153,.045) 0px, rgba(52,211,153,.045) 1px, transparent 1px, transparent 32px), #06120F" },
+  { id: "hologram", name: "Holographic", value: "radial-gradient(ellipse at 10% 15%, rgba(34,211,238,.24), transparent 42%), radial-gradient(ellipse at 90% 20%, rgba(236,72,153,.2), transparent 44%), radial-gradient(ellipse at 55% 100%, rgba(168,85,247,.25), transparent 52%), #0B0B19" },
+  { id: "gold", name: "Golden Hour", value: "radial-gradient(ellipse at 80% 15%, rgba(251,191,36,.22), transparent 46%), radial-gradient(ellipse at 15% 85%, rgba(249,115,22,.18), transparent 48%), linear-gradient(135deg, #17120B, #090B14)" },
 ] as const
 
 function applyBackground(value: string | null) {
