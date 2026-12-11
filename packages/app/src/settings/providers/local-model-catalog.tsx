@@ -89,6 +89,11 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [ggufFilename, setGgufFilename] = createSignal("")
   const [ggufDownload, setGgufDownload] = createSignal<{ status: "idle" | "starting" | "running" | "done" | "error"; output: string }>({ status: "idle", output: "" })
   const [ggufInventory, setGgufInventory] = createSignal<{ status: "idle" | "loading" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
+  const [serverModelPath, setServerModelPath] = createSignal("")
+  const [serverPort, setServerPort] = createSignal("12345")
+  const [serverContext, setServerContext] = createSignal("4096")
+  const [serverGpuLayers, setServerGpuLayers] = createSignal("99")
+  const [llamaServer, setLlamaServer] = createSignal<{ status: "idle" | "starting" | "running" | "stopping" | "stopped" | "error"; output: string }>({ status: "idle", output: "" })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
   const standaloneProfile = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
   const standaloneDefaults = localInferenceDefaults(standaloneProfile)
@@ -131,6 +136,61 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const message = error instanceof Error ? error.message : String(error)
       setRuntimeInstall({ status: "error", output: message })
       showToast({ title: "Standalone runtime installation failed", description: message })
+    }
+  }
+
+  const manageLlamaServer = async (action: "Start" | "Stop" | "Status") => {
+    if (llamaServer().status === "starting" || llamaServer().status === "stopping") return
+    if (action === "Start" && !serverModelPath().trim()) {
+      showToast({ title: "Choose a GGUF model", description: "Enter the full path of a downloaded model from the inventory above." })
+      return
+    }
+    const port = Number(serverPort())
+    const context = Number(serverContext())
+    const gpuLayers = Number(serverGpuLayers())
+    if (!Number.isInteger(port) || port < 1024 || port > 65535 || !Number.isInteger(context) || context < 512 || context > 131072 || !Number.isInteger(gpuLayers) || gpuLayers < 0 || gpuLayers > 999) {
+      showToast({ title: "Invalid server settings", description: "Check the port, context length, and GPU layer values." })
+      return
+    }
+    setLlamaServer({ status: action === "Start" ? "starting" : action === "Stop" ? "stopping" : "idle", output: action === "Start" ? "Starting local inference server…" : action === "Stop" ? "Stopping local inference server…" : "Checking server…" })
+    try {
+      const model = serverModelPath().trim().replace(/'/g, "''")
+      const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers}` : ` -Port ${port}`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/78e66e5fa052acf5a3416f671ec2838bb534e9be/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
+      const encodedCommand = encodePowerShellCommand(command)
+      const created = await server.api.shell.create({
+        command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
+        cwd: props.directory,
+        location: location(),
+        timeout: action === "Start" ? 90_000 : 20_000,
+        metadata: { purpose: "wicked-code-llama-server", action },
+      })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id: created.data.id, location: location() }),
+          server.api.shell.output({ id: created.data.id, location: location(), cursor, limit: 24_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || `Server manager exited with code ${state.data.exit ?? "unknown"}.`)
+          const running = output.includes("RUNNING|")
+          const stopped = output.includes("STOPPED") || output.includes("STOP_REQUESTED")
+          setLlamaServer({ status: running ? "running" : stopped ? "stopped" : "idle", output: output.trim() || "Command completed." })
+          if (running) showToast({ variant: "success", title: "Local inference server is ready", description: `OpenAI-compatible API: http://127.0.0.1:${port}/v1` })
+          if (stopped) showToast({ variant: "success", title: "Local inference server stopped" })
+          return
+        }
+        setLlamaServer({ status: action === "Start" ? "starting" : "stopping", output: output || "Working…" })
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+      throw new Error("Timed out waiting for the local inference server manager.")
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setLlamaServer({ status: "error", output: message })
+      showToast({ title: "Local inference server failed", description: message })
     }
   }
 
@@ -418,7 +478,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
           </Show>
         </div>
         <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={standaloneDefaults.notes}>{(note) => <li>{note}</li>}</For></ul>
-        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, quantization, and context determine what fits. The GGUF downloader below now fetches public model files directly; inference-server controls and provider auto-connection are the next layer. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
+        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, quantization, and context determine what fits. The GGUF downloader fetches public model files directly, and the local inference server can now be started and stopped from this panel. Provider registration is the next integration step. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
       </div>
       <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
