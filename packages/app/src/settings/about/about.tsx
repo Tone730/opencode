@@ -147,7 +147,7 @@ export function SettingsAbout(props: { active: boolean }) {
         <p>{language.t("settings.about.license")}</p>
       </div>
 
-      <h2 class="settings-about-wordmark" aria-label="Wicked Code">WICKED CODE</h2>
+      <h2 class="settings-about-wordmark" aria-label="Wicked Code" style={{ opacity: 1, width: "auto", height: "auto", "font-size": "22px", "font-weight": 800, "letter-spacing": "0.14em" }}>WICKED CODE</h2>
 
       <div class="settings-about-credits">
         <p>{language.rich("settings.about.writtenByNames", { names: language.list(writerCredits()) })}</p>
