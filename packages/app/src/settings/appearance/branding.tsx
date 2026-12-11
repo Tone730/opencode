@@ -154,8 +154,8 @@ export const BrandingSettings: Component = () => {
               )}
             </For>
             <label class="cursor-pointer rounded-md border border-v2-border-border-base px-3 py-1.5 text-12-medium hover:bg-v2-background-bg-hover">
-              Upload image
-              <input class="sr-only" type="file" accept="image/*" onChange={(event) => { const input = event.currentTarget; void upload("background", input.files?.[0]).finally(() => { input.value = "" }) }} />
+              Upload image / GIF / video
+              <input class="sr-only" type="file" accept="image/*,video/*" onChange={(event) => { const input = event.currentTarget; void upload("background", input.files?.[0]).finally(() => { input.value = "" }) }} />
             </label>
             {background() && <button type="button" class="text-12-medium text-v2-text-text-muted hover:text-v2-text-text-base" onClick={clearBackground}>Reset</button>}
           </div>
