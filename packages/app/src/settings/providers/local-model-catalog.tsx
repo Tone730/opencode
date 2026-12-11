@@ -4,7 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { assessLocalModelVariant, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const groups = [
   {
@@ -85,6 +85,11 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [inventory, setInventory] = createSignal<"idle" | "loading" | "ready" | "error">("idle")
   const [inventoryOutput, setInventoryOutput] = createSignal("")
   const [runtimeInstall, setRuntimeInstall] = createSignal<{ status: "idle" | "starting" | "running" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
+  const [hardwareScan, setHardwareScan] = createSignal<{ status: "idle" | "scanning" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
+  const [hardwareProfile, setHardwareProfile] = createSignal({ platform: "windows" as const, gpuVendor: "amd" as const, vramGB: 12, systemRamGB: 16 })
+  const [hardwareAdapters, setHardwareAdapters] = createSignal<{ name: string; driverVersion: string }[]>([])
+  const [vramSource, setVramSource] = createSignal("Estimated fallback")
+  const [vramDetected, setVramDetected] = createSignal(false)
   const [ggufRepo, setGgufRepo] = createSignal("")
   const [ggufFilename, setGgufFilename] = createSignal("")
   const [ggufVariants, setGgufVariants] = createSignal<{ filename: string; quantization: string; sizeBytes: number; recommended: boolean }[]>([])
@@ -101,13 +106,57 @@ export function LocalModelCatalog(props: { directory?: string }) {
   createEffect(() => { persistLocalInferenceProfiles(savedProfiles()) })
   const [llamaServer, setLlamaServer] = createSignal<{ status: "idle" | "starting" | "running" | "stopping" | "stopped" | "error"; output: string }>({ status: "idle", output: "" })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
-  const standaloneProfile = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
-  const standaloneDefaults = localInferenceDefaults(standaloneProfile)
-  const standaloneModels = recommendLocalModels(standaloneProfile)
+  const standaloneProfile = () => hardwareProfile()
+  const standaloneDefaults = localInferenceDefaults(standaloneProfile())
+  const standaloneModels = recommendLocalModels(standaloneProfile())
   const update = (id: string, job: InstallJob) => setJobs((current) => ({ ...current, [id]: job }))
   const selectedVariantAssessment = () => {
     const selected = ggufVariants().find((variant) => variant.filename === ggufFilename())
-    return selected ? assessLocalModelVariant(selected.sizeBytes, standaloneProfile) : undefined
+    return selected ? assessLocalModelVariant(selected.sizeBytes, standaloneProfile()) : undefined
+  }
+
+
+  const detectLocalHardware = async () => {
+    if (hardwareScan().status === "scanning") return
+    setHardwareScan({ status: "scanning", output: "Reading Windows GPU adapters and installed memory…" })
+    try {
+      const created = await server.api.shell.create({
+        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/84157b10489299c180c171ba7a4e2e88ae12df39/script/detect-local-hardware.ps1\').Content; & ([scriptblock]::Create($source))"',
+        cwd: props.directory,
+        location: location(),
+        timeout: 60_000,
+        metadata: { purpose: "wicked-code-local-hardware-detection" },
+      })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id: created.data.id, location: location() }),
+          server.api.shell.output({ id: created.data.id, location: location(), cursor, limit: 12_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || "Hardware detection script failed.")
+          const report = parseLocalHardwareReport(output, hardwareProfile())
+          if (!report) throw new Error("Windows returned no readable hardware report.")
+          setHardwareProfile(report.profile)
+          setHardwareAdapters(report.gpuAdapters)
+          setVramSource(report.vramSource)
+          setVramDetected(report.vramDetected)
+          const vram = report.vramDetected ? `${report.profile.vramGB} GB VRAM` : "VRAM unavailable from this driver"
+          setHardwareScan({ status: "ready", output: `${report.profile.gpuVendor.toUpperCase()} · ${report.profile.systemRamGB} GB system RAM · ${vram}` })
+          showToast({ variant: "success", title: "Hardware profile updated", description: "Model recommendations and memory estimates now use the detected hardware." })
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+      throw new Error("Timed out while reading hardware information.")
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setHardwareScan({ status: "error", output: message })
+      showToast({ title: "Hardware detection failed", description: message })
+    }
   }
 
   const installStandaloneRuntime = async () => {
@@ -671,7 +720,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <span class="text-11-semibold text-v2-text-text-base">Performance presets</span>
             <div class="flex flex-wrap gap-2">
               <Button size="normal" variant="secondary" disabled={!serverModelPath().trim()} onClick={() => {
-                const recommendation = recommendLocalServerSettings(serverModelPath(), standaloneProfile)
+                const recommendation = recommendLocalServerSettings(serverModelPath(), standaloneProfile())
                 setServerContext(String(recommendation.contextTokens))
                 setServerGpuLayers(String(recommendation.gpuLayers))
                 const size = recommendation.parameterBillions ? `${recommendation.parameterBillions}B model` : "Unrecognized model size"
@@ -682,7 +731,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               <For each={localInferencePresets}>
                 {(preset) => (
                   <Button size="normal" variant="secondary" onClick={() => {
-                    const resolved = resolveLocalInferencePreset(preset.id, standaloneProfile)
+                    const resolved = resolveLocalInferencePreset(preset.id, standaloneProfile())
                     setServerContext(String(resolved.contextTokens))
                     setServerGpuLayers(String(resolved.gpuLayers))
                     showToast({ variant: "success", title: `${resolved.label} preset applied`, description: resolved.description })
@@ -707,8 +756,29 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <pre class="max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{llamaServer().output}</pre>
           </Show>
         </div>
+
+        <div class="rounded-md border border-border-base p-3 flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-col gap-1">
+              <h4 class="text-13-semibold text-v2-text-text-base">Detected hardware</h4>
+              <p class="text-11-regular text-v2-text-text-muted">Scan this Windows PC to tune model recommendations for its actual GPU and memory.</p>
+            </div>
+            <Button size="normal" variant="secondary" disabled={hardwareScan().status === "scanning"} onClick={() => void detectLocalHardware()}>
+              <Icon name="cpu" />{hardwareScan().status === "scanning" ? "Scanning…" : "Detect hardware"}
+            </Button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <Badge>{hardwareProfile().gpuVendor.toUpperCase()}</Badge>
+            <Badge>{hardwareProfile().systemRamGB} GB RAM</Badge>
+            <Badge>{vramDetected() ? `${hardwareProfile().vramGB} GB VRAM` : `${hardwareProfile().vramGB} GB fallback VRAM`}</Badge>
+          </div>
+          <Show when={hardwareAdapters().length > 0}>
+            <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={hardwareAdapters()}>{(adapter) => <li>{adapter.name}{adapter.driverVersion ? ` · driver ${adapter.driverVersion}` : ""}</li>}</For></ul>
+          </Show>
+          <p class="text-11-regular text-v2-text-text-muted">{hardwareScan().output || `VRAM source: ${vramSource()}. Some AMD and integrated GPU drivers do not expose reliable dedicated VRAM through Windows WMI; in that case the conservative fallback remains in use.`}</p>
+        </div>
         <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={standaloneDefaults.notes}>{(note) => <li>{note}</li>}</For></ul>
-        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, quantization, and context determine what fits. The GGUF downloader fetches public model files directly, and the local inference server can now be started and stopped from this panel. Register provider adds a local OpenAI-compatible model entry to Wicked Code's global configuration. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
+        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates based on the detected hardware when available. Exact free VRAM, quantization, context, and driver behavior still determine what fits. The GGUF downloader fetches public model files directly, and the local inference server can now be started and stopped from this panel. Register provider adds a local OpenAI-compatible model entry to Wicked Code's global configuration. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
       </div>
       <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
