@@ -22,7 +22,7 @@ export type AgentModelRef = {
   readonly variant?: string
 }
 
-export type BuiltinSubagentID = "general" | "explore"
+export type BuiltinSubagentID = "general" | "explore" | "game-dev" | "reverse-engineer" | "network-engineer" | "systems-engineer" | "security-researcher"
 
 export type SubagentEntry =
   | { readonly id: BuiltinSubagentID; readonly builtin: true; readonly description?: string }
@@ -38,13 +38,13 @@ export type AgentModelController = {
   readonly select: (value: string) => void
 }
 
-const BUILTIN_SUBAGENT_IDS: readonly BuiltinSubagentID[] = ["general", "explore"]
+const BUILTIN_SUBAGENT_IDS: readonly BuiltinSubagentID[] = [\n  "general",\n  "explore",\n  "game-dev",\n  "reverse-engineer",\n  "network-engineer",\n  "systems-engineer",\n  "security-researcher",\n]
 
 const BUILTIN_SUBAGENT_SET = new Set<string>(BUILTIN_SUBAGENT_IDS)
 
 const DEFAULT_SUBAGENTS = {
   general: { id: "general", builtin: true },
-  explore: { id: "explore", builtin: true },
+  explore: { id: "explore", builtin: true },\n  "game-dev": { id: "game-dev", builtin: true },\n  "reverse-engineer": { id: "reverse-engineer", builtin: true },\n  "network-engineer": { id: "network-engineer", builtin: true },\n  "systems-engineer": { id: "systems-engineer", builtin: true },\n  "security-researcher": { id: "security-researcher", builtin: true },
 } satisfies Record<BuiltinSubagentID, SubagentEntry>
 
 function formatConfigModelSelection(value: ConfigModelValue | undefined) {
