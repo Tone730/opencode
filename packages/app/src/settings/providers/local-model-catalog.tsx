@@ -12,7 +12,9 @@ const groups = [
     models: [
       { id: "dolphin-mixtral:8x7b", name: "Dolphin Mixtral 8x7B", note: "General reasoning and coding; substantial memory requirement.", url: "https://ollama.com/library/dolphin-mixtral" },
       { id: "dolphin-mixtral:8x22b", name: "Dolphin Mixtral 8x22B", note: "Much larger variant; requires substantial system memory.", url: "https://ollama.com/library/dolphin-mixtral" },
-      { id: "dolphin-mistral", name: "Dolphin Mistral", note: "Smaller general-purpose Dolphin fine-tune with coding strengths.", url: "https://ollama.com/library/dolphin-mistral" },
+      { id: "dolphin-mistral", name: "Dolphin Mistral", note: "Uncensored Mistral fine-tune with coding strengths.", url: "https://ollama.com/library/dolphin-mistral" },
+      { id: "dolphin3", name: "Dolphin 3", note: "Less-restrictive general model with coding, math, agentic, and function-calling skills.", url: "https://ollama.com/library/dolphin3" },
+      { id: "dolphin-llama3", name: "Dolphin Llama 3", note: "Dolphin 2.9 family in 8B and 70B sizes; general and coding use.", url: "https://ollama.com/library/dolphin-llama3" },
       { id: "dolphin-phi", name: "Dolphin Phi", note: "Lightweight 2.7B option for lower-resource machines.", url: "https://ollama.com/library/dolphin-phi" },
       { id: "dolphincoder:7b", name: "Dolphin Coder 7B", note: "Code-focused, less-restrictive fine-tune.", url: "https://ollama.com/library/dolphincoder" },
       { id: "dolphincoder:15b", name: "Dolphin Coder 15B", note: "Larger code-focused variant; needs more RAM/VRAM.", url: "https://ollama.com/library/dolphincoder" },
@@ -26,7 +28,21 @@ const groups = [
     ],
   },
   {
-    title: "Coding and agent engineering",
+    title: "Current-generation local coding and reasoning",
+    description: "Open-weight models with strong coding, reasoning, vision, or tool-use capabilities. They run locally through Ollama without a cloud API key; larger variants need more memory.",
+    models: [
+      { id: "qwen3.5", name: "Qwen 3.5", note: "Recent open model family with reasoning, coding, vision, and tool-use variants.", url: "https://ollama.com/library/qwen3.5" },
+      { id: "gemma4", name: "Gemma 4", note: "Open model family for coding, reasoning, agentic workflows, and multimodal understanding.", url: "https://ollama.com/library/gemma4" },
+      { id: "gpt-oss:20b", name: "GPT-OSS 20B", note: "Open-weight reasoning and agentic model; practical local starting point on capable hardware.", url: "https://ollama.com/library/gpt-oss" },
+      { id: "gpt-oss:120b", name: "GPT-OSS 120B", note: "Much larger reasoning model; requires substantial memory and compute.", url: "https://ollama.com/library/gpt-oss" },
+      { id: "qwen3-coder-next", name: "Qwen3 Coder Next", note: "Coding-focused model optimized for agentic software engineering.", url: "https://ollama.com/library/qwen3-coder-next" },
+      { id: "devstral-2", name: "Devstral 2", note: "Large tool-using coding model for repository exploration and multi-file engineering.", url: "https://ollama.com/library/devstral-2" },
+      { id: "glm-4.7-flash", name: "GLM 4.7 Flash", note: "Tool-capable reasoning model in a smaller deployment class.", url: "https://ollama.com/library/glm-4.7-flash" },
+      { id: "qwen2.5-coder:32b", name: "Qwen2.5 Coder 32B", note: "Large code-specialized model for complex code generation and repair.", url: "https://ollama.com/library/qwen2.5-coder" },
+    ],
+  },
+  {
+    title: "Less-restrictive community fine-tunes",
     description:
       "Open model families focused on code generation, repository work, debugging, and tool-using workflows. These are not necessarily uncensored.",
     models: [
@@ -44,7 +60,7 @@ const groups = [
 
 export function LocalModelCatalog() {
   const copy = async (id: string) => {
-    const command = `ollama pull ${id}`
+    const command = `ollama run ${id}`
     try {
       await navigator.clipboard.writeText(command)
       showToast({ variant: "success", title: "Ollama command copied", description: command })
@@ -57,7 +73,7 @@ export function LocalModelCatalog() {
     <div class="settings-section" data-component="local-model-catalog">
       <h3 class="settings-section-title">Wicked Code model library</h3>
       <p class="settings-provider-description">
-        Add local models through Ollama. Copy a pull command, run it in your terminal, then refresh model discovery or reopen the model picker. Installed models appear automatically.
+        Run a model through Ollama. The run command automatically downloads a model if it is missing, then starts it locally. Exit the model when ready; installed models are discovered by Wicked Code automatically.
       </p>
       <For each={groups}>
         {(group) => (
@@ -82,7 +98,7 @@ export function LocalModelCatalog() {
                     </div>
                     <Button size="normal" variant="ghost-muted" onClick={() => void copy(model.id)}>
                       <Icon name="copy" />
-                      Copy pull command
+                      Copy run command
                     </Button>
                   </div>
                 )}
@@ -92,7 +108,7 @@ export function LocalModelCatalog() {
         )}
       </For>
       <p class="mt-3 text-11-regular text-v2-text-text-muted">
-        Model sizes and hardware requirements vary. Check the linked model page and license before downloading. Community fine-tunes are third-party releases, not guarantees of unrestricted output or quality.
+        Model sizes and hardware requirements vary. Check the linked model page and license before downloading. Local models do not need a cloud API key, but they do need Ollama installed and enough RAM/VRAM. Community fine-tunes are third-party releases, not guarantees of unrestricted output, tool support, or quality.
       </p>
     </div>
   )
