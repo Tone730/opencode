@@ -79,6 +79,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [ggufRepo, setGgufRepo] = createSignal("")
   const [ggufFilename, setGgufFilename] = createSignal("")
   const [ggufDownload, setGgufDownload] = createSignal<{ status: "idle" | "starting" | "running" | "done" | "error"; output: string }>({ status: "idle", output: "" })
+  const [ggufInventory, setGgufInventory] = createSignal<{ status: "idle" | "loading" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
   const standaloneProfile = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
   const standaloneDefaults = localInferenceDefaults(standaloneProfile)
@@ -121,6 +122,44 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const message = error instanceof Error ? error.message : String(error)
       setRuntimeInstall({ status: "error", output: message })
       showToast({ title: "Standalone runtime installation failed", description: message })
+    }
+  }
+
+  const refreshGgufInventory = async () => {
+    if (ggufInventory().status === "loading") return
+    setGgufInventory({ status: "loading", output: "Scanning Wicked Code model storage…" })
+    try {
+      const command = "$root = Join-Path $env:LOCALAPPDATA 'WickedCode\\models'; if (Test-Path -LiteralPath $root) { Get-ChildItem -LiteralPath $root -Filter '*.gguf' -File -Recurse | ForEach-Object { '{0}|{1:N2} GB' -f $_.FullName, ($_.Length / 1GB) } } else { 'No downloaded GGUF models yet.' }"
+      const encodedCommand = btoa([...command].map((character) => character + "\\0").join(""))
+      const created = await server.api.shell.create({
+        command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
+        cwd: props.directory,
+        location: location(),
+        timeout: 60_000,
+        metadata: { purpose: "wicked-code-gguf-inventory" },
+      })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id: created.data.id, location: location() }),
+          server.api.shell.output({ id: created.data.id, location: location(), cursor, limit: 24_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        setGgufInventory({ status: "loading", output: output || "Scanning model folder…" })
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || "Could not scan the local model folder.")
+          setGgufInventory({ status: "ready", output: output.trim() || "No downloaded GGUF models yet." })
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+      throw new Error("Timed out scanning local GGUF models.")
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setGgufInventory({ status: "error", output: message })
+      showToast({ title: "Could not scan GGUF models", description: message })
     }
   }
 
@@ -351,6 +390,21 @@ export function LocalModelCatalog(props: { directory?: string }) {
           </div>
           <Show when={ggufDownload().output}>
             <pre class="max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{ggufDownload().output}</pre>
+          </Show>
+        </div>
+        <div class="rounded-md border border-border-base p-3 flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-col gap-1">
+              <h4 class="text-13-semibold text-v2-text-text-base">Downloaded GGUF models</h4>
+              <p class="text-11-regular text-v2-text-text-muted">Models stored locally by Wicked Code, separate from Ollama.</p>
+            </div>
+            <Button size="normal" variant="ghost-muted" disabled={ggufInventory().status === "loading"} onClick={() => void refreshGgufInventory()}>
+              <Icon name="refresh-cw" />
+              {ggufInventory().status === "loading" ? "Scanning…" : "Refresh"}
+            </Button>
+          </div>
+          <Show when={ggufInventory().output}>
+            <pre class="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{ggufInventory().output}</pre>
           </Show>
         </div>
         <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={standaloneDefaults.notes}>{(note) => <li>{note}</li>}</For></ul>
