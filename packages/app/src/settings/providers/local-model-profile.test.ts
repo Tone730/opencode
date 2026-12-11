@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { localInferenceDefaults, recommendLocalModels } from "./local-model-profile"
+import { localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const windowsAmd = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
 
@@ -67,4 +67,14 @@ test("model-aware server settings choose conservative offload for constrained ha
     contextTokens: 4096,
     gpuLayers: 99,
   })
+})
+
+test("saved inference profiles replace case-insensitive names and can be removed", () => {
+  const initial = [{ name: "AMD Daily", modelPath: "a.gguf", port: "12345", context: "4096", gpuLayers: "99" }]
+  const updated = upsertLocalInferenceProfile(initial, {
+    name: "amd daily", modelPath: "b.gguf", port: "12346", context: "2048", gpuLayers: "48",
+  })
+  expect(updated).toHaveLength(1)
+  expect(updated[0]).toMatchObject({ name: "amd daily", modelPath: "b.gguf", port: "12346" })
+  expect(removeLocalInferenceProfile(updated, "AMD DAILY")).toEqual([])
 })
