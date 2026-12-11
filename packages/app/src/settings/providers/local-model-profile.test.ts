@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { assessLocalModelVariant, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const windowsAmd = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
 
@@ -86,4 +86,19 @@ test("GGUF variant assessment distinguishes GPU fit, CPU offload, and oversized 
   expect(assessLocalModelVariant(12 * gb, windowsAmd).status).toBe("cpu-offload")
   expect(assessLocalModelVariant(24 * gb, windowsAmd).status).toBe("not-recommended")
   expect(assessLocalModelVariant(0, windowsAmd).status).toBe("unknown")
+})
+
+
+test("hardware report parser applies detected AMD GPU and system memory", () => {
+  const report = parseLocalHardwareReport('HARDWARE_JSON:{"platform":"windows","gpuVendor":"amd","vramGB":12,"vramSource":"WMI","systemRamGB":16,"gpuAdapters":[{"name":"AMD Radeon","driverVersion":"1.2"}]}')
+  expect(report?.profile).toEqual({ platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 })
+  expect(report?.vramDetected).toBe(true)
+  expect(report?.gpuAdapters[0]?.name).toBe("AMD Radeon")
+})
+
+test("hardware report parser preserves fallback VRAM when Windows cannot report it", () => {
+  const report = parseLocalHardwareReport('HARDWARE_JSON:{"platform":"windows","gpuVendor":"nvidia","vramGB":null,"vramSource":"unavailable","systemRamGB":32}', windowsAmd)
+  expect(report?.profile).toEqual({ platform: "windows", gpuVendor: "nvidia", vramGB: 12, systemRamGB: 32 })
+  expect(report?.vramDetected).toBe(false)
+  expect(parseLocalHardwareReport("not a hardware report")).toBeUndefined()
 })
