@@ -1,4 +1,4 @@
-# Installs the official llama.cpp Windows x64 Vulkan runtime for Wicked Code.
+# Installs the official cross-vendor llama.cpp Windows x64 Vulkan runtime for AMD and NVIDIA GPUs.
 # No administrator rights or Ollama installation are required.
 [CmdletBinding()]
 param(
@@ -16,6 +16,19 @@ if (-not [Environment]::Is64BitOperatingSystem) {
 }
 
 $headers = @{ "User-Agent" = "WickedCode-StandaloneRuntime-Installer" }
+$adapters = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+$gpuVendor = if ($adapters | Where-Object { $_ -match "NVIDIA|GeForce|Quadro|RTX" }) {
+  "nvidia"
+} elseif ($adapters | Where-Object { $_ -match "AMD|Radeon" }) {
+  "amd"
+} elseif ($adapters.Count -gt 0) {
+  "other"
+} else {
+  "unknown"
+}
+Write-Output "Detected display adapters: $($adapters -join '; ')"
+Write-Output "GPU vendor profile: $gpuVendor"
+Write-Output "Selecting Vulkan: one runtime supports AMD and NVIDIA without requiring CUDA or ROCm."
 $release = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest" -Headers $headers
 $asset = $release.assets | Where-Object { $_.name -match "^llama-.*-bin-win-vulkan-x64\.zip$" } | Select-Object -First 1
 if (-not $asset) {
@@ -72,6 +85,8 @@ try {
   $metadata = [ordered]@{
     engine = "llama.cpp"
     backend = "vulkan"
+    gpuVendor = $gpuVendor
+    detectedAdapters = $adapters
     platform = "windows-x64"
     release = $release.tag_name
     asset = $asset.name
@@ -80,7 +95,7 @@ try {
     executable = (Join-Path $InstallRoot "llama-server.exe")
   }
   $metadata | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $InstallRoot "wicked-runtime.json") -Encoding UTF8
-  Write-Output "Wicked Code standalone runtime installed successfully."
+  Write-Output "Wicked Code cross-vendor standalone runtime installed successfully."
   Write-Output "Executable: $(Join-Path $InstallRoot 'llama-server.exe')"
 } finally {
   if (Test-Path $tempRoot) { Remove-Item $tempRoot -Recurse -Force -ErrorAction SilentlyContinue }
