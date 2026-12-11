@@ -1,4 +1,4 @@
-import { Component, For, onCleanup, onMount, createSignal } from "solid-js"
+import { Component, For, onCleanup, onMount, Show, createSignal } from "solid-js"
 import { SettingsRow } from "@/settings/row"
 import { SettingsList } from "@/settings/list"
 import { clearBackgroundMedia, loadBackgroundMedia, saveBackgroundMedia } from "./background"
@@ -60,6 +60,7 @@ export const BrandingSettings: Component = () => {
   const [background, setBackground] = createSignal("")
   const [opacity, setOpacity] = createSignal(32)
   const [mediaPreview, setMediaPreview] = createSignal("")
+  const [mediaPreviewType, setMediaPreviewType] = createSignal("")
   let previewUrl: string | undefined
   const [error, setError] = createSignal("")
 
@@ -75,6 +76,7 @@ export const BrandingSettings: Component = () => {
         if (!blob) return
         previewUrl = URL.createObjectURL(blob)
         setMediaPreview(previewUrl)
+        setMediaPreviewType(blob.type)
       }).catch(() => {})
     } catch {
       setError("Custom images could not be loaded in this browser.")
@@ -121,6 +123,7 @@ export const BrandingSettings: Component = () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl)
       previewUrl = URL.createObjectURL(file.type ? file : new Blob([file], { type: mediaType }))
       setMediaPreview(previewUrl)
+      setMediaPreviewType(mediaType)
       localStorage.setItem(BACKGROUND_KEY, "media")
       setBackground("media")
       applyBackground(null)
@@ -138,6 +141,7 @@ export const BrandingSettings: Component = () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl)
       previewUrl = undefined
       setMediaPreview("")
+      setMediaPreviewType("")
       applyBackground(value)
       window.dispatchEvent(new Event(CHANGE_EVENT))
       setError("")
@@ -159,6 +163,7 @@ export const BrandingSettings: Component = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     previewUrl = undefined
     setMediaPreview("")
+    setMediaPreviewType("")
     applyBackground(null)
     window.dispatchEvent(new Event(CHANGE_EVENT))
   }
@@ -222,7 +227,9 @@ export const BrandingSettings: Component = () => {
             </label>
             {background() === "media" && mediaPreview() && (
               <div class="flex w-full items-center gap-2">
-                <video src={mediaPreview()} class="h-12 w-20 rounded-md border border-v2-border-border-base object-cover" muted loop autoplay playsinline />
+                <Show when={mediaPreviewType().startsWith("video/")} fallback={<img src={mediaPreview()} alt="Custom background preview" class="h-12 w-20 rounded-md border border-v2-border-border-base object-cover" />}>
+                  <video src={mediaPreview()} class="h-12 w-20 rounded-md border border-v2-border-border-base object-cover" muted loop autoplay playsinline />
+                </Show>
                 <span class="text-12-regular text-v2-text-text-muted">Custom background preview</span>
               </div>
             )}
