@@ -50,11 +50,35 @@ function QueryProvider(props: ParentProps) {
   return <QueryClientProvider client={client}>{props.children}</QueryClientProvider>
 }
 
+const WICKED_BACKGROUND_KEY = "wicked-code.custom-background"
+const WICKED_BRANDING_EVENT = "wicked-code-branding-change"
+
+function applyWickedBackground() {
+  if (typeof document === "undefined") return
+  let value = ""
+  try {
+    value = localStorage.getItem(WICKED_BACKGROUND_KEY) ?? ""
+  } catch {}
+  for (const element of [document.documentElement, document.body]) {
+    element.style.backgroundImage = value
+    element.style.backgroundPosition = "center"
+    element.style.backgroundRepeat = "no-repeat"
+    element.style.backgroundSize = "cover"
+    element.style.backgroundAttachment = "fixed"
+  }
+}
+
 function BodyTypography() {
   createRenderEffect(() => {
     if (typeof document === "undefined") return
     document.body.classList.remove("text-12-regular")
     document.body.classList.add("font-(family-name:--font-family-text)", "text-[13px]", "font-[440]")
+  })
+
+  onMount(() => {
+    applyWickedBackground()
+    window.addEventListener(WICKED_BRANDING_EVENT, applyWickedBackground)
+    onCleanup(() => window.removeEventListener(WICKED_BRANDING_EVENT, applyWickedBackground))
   })
 
   return null
