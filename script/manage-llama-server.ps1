@@ -66,7 +66,8 @@ if ($Action -eq "Stop") {
 
 if (-not (Test-Path -LiteralPath $exe)) { throw "llama-server.exe is missing. Install the standalone runtime first." }
 if ([string]::IsNullOrWhiteSpace($ModelPath)) { throw "Select a downloaded GGUF model first." }
-$modelFull = [IO.Path]::GetFullPath($ModelPath)
+$expandedModelPath = [Environment]::ExpandEnvironmentVariables($ModelPath)
+$modelFull = [IO.Path]::GetFullPath($expandedModelPath)
 $rootFull = [IO.Path]::GetFullPath($modelRoot).TrimEnd('\') + '\'
 if (-not $modelFull.StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase)) {
   throw "For safety, the selected model must be inside the Wicked Code models directory."
