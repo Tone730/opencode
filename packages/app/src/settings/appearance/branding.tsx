@@ -12,6 +12,10 @@ const backgrounds = [
   { id: "grid", name: "Cyber Grid", value: "linear-gradient(rgba(34,211,238,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,.07) 1px, transparent 1px), #090B14" },
   { id: "violet", name: "Violet Haze", value: "radial-gradient(ellipse at 50% 0%, rgba(168,85,247,.28), transparent 58%), #090B14" },
   { id: "carbon", name: "Carbon", value: "linear-gradient(135deg, #111827 0%, #090B14 55%, #172338 100%)" },
+  { id: "matrix", name: "Matrix", value: "repeating-linear-gradient(0deg, rgba(34,197,94,.07) 0px, rgba(34,197,94,.07) 1px, transparent 1px, transparent 5px), linear-gradient(135deg, #06120D, #020806)" },
+  { id: "space", name: "Deep Space", value: "radial-gradient(ellipse at 20% 15%, rgba(59,130,246,.28), transparent 42%), radial-gradient(ellipse at 80% 85%, rgba(168,85,247,.24), transparent 44%), #080B18" },
+  { id: "synthwave", name: "Synthwave", value: "linear-gradient(180deg, rgba(236,72,153,.18), transparent 55%), repeating-linear-gradient(0deg, rgba(168,85,247,.08) 0px, rgba(168,85,247,.08) 1px, transparent 1px, transparent 24px), linear-gradient(135deg, #160D2B, #090B14)" },
+  { id: "midnight", name: "Midnight Blue", value: "radial-gradient(ellipse at 50% 100%, rgba(14,165,233,.22), transparent 60%), linear-gradient(135deg, #071526, #090B14)" },
 ] as const
 
 function applyBackground(value: string | null) {
@@ -110,7 +114,7 @@ export const BrandingSettings: Component = () => {
             {logo() && <img src={logo()} alt="Custom app logo preview" class="h-8 w-8 rounded object-contain" />}
             <label class="cursor-pointer rounded-md border border-v2-border-border-base px-3 py-1.5 text-12-medium hover:bg-v2-background-bg-hover">
               Upload logo
-              <input class="sr-only" type="file" accept="image/*" onChange={(event) => void upload("logo", event.currentTarget.files?.[0])} />
+              <input class="sr-only" type="file" accept="image/*" onChange={(event) => { const input = event.currentTarget; void upload("logo", input.files?.[0]).finally(() => { input.value = "" }) }} />
             </label>
             {logo() && <button type="button" class="text-12-medium text-v2-text-text-muted hover:text-v2-text-text-base" onClick={clearLogo}>Reset</button>}
           </div>
@@ -132,7 +136,7 @@ export const BrandingSettings: Component = () => {
             </For>
             <label class="cursor-pointer rounded-md border border-v2-border-border-base px-3 py-1.5 text-12-medium hover:bg-v2-background-bg-hover">
               Upload image
-              <input class="sr-only" type="file" accept="image/*" onChange={(event) => void upload("background", event.currentTarget.files?.[0])} />
+              <input class="sr-only" type="file" accept="image/*" onChange={(event) => { const input = event.currentTarget; void upload("background", input.files?.[0]).finally(() => { input.value = "" }) }} />
             </label>
             {background() && <button type="button" class="text-12-medium text-v2-text-text-muted hover:text-v2-text-text-base" onClick={clearBackground}>Reset</button>}
           </div>
