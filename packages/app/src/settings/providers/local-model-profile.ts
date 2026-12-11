@@ -172,3 +172,28 @@ export function localInferenceDefaults(profile: LocalModelProfile) {
     ],
   } as const
 }
+
+
+export type LocalInferencePreset = {
+  id: "safe" | "balanced" | "quality"
+  label: string
+  contextTokens: number
+  gpuLayers: number
+  description: string
+}
+
+/** Conservative presets for Windows desktops with 12 GB VRAM and 16 GB RAM. */
+export const localInferencePresets: readonly LocalInferencePreset[] = [
+  { id: "safe", label: "Low memory", contextTokens: 2048, gpuLayers: 24, description: "Prioritizes stability and leaves more memory for Windows." },
+  { id: "balanced", label: "Balanced", contextTokens: 4096, gpuLayers: 99, description: "Recommended starting point; llama.cpp offloads as many layers as fit." },
+  { id: "quality", label: "Long context", contextTokens: 8192, gpuLayers: 99, description: "More context, higher memory use; best for smaller quantized models." },
+] as const
+
+export function resolveLocalInferencePreset(id: LocalInferencePreset["id"], profile: LocalModelProfile) {
+  const preset = localInferencePresets.find((item) => item.id === id)!
+  const constrained = profile.systemRamGB <= 16 || profile.vramGB <= 12
+  if (constrained && id === "quality") {
+    return { ...preset, contextTokens: 4096, description: "Capped at 4K for this memory profile to reduce out-of-memory risk." }
+  }
+  return preset
+}
