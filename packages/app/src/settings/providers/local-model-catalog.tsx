@@ -88,6 +88,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
       update(model, { id, status: "running", output: "Connected to Ollama. Waiting for download output…" })
       let cursor = 0
       while (true) {
+        if (jobs()[model]?.status === "cancelled") break
         const [state, page] = await Promise.all([
           server.api.shell.get({ id, location: location() }),
           server.api.shell.output({ id, location: location(), cursor, limit: 24_000 }),
@@ -103,6 +104,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
         await new Promise((resolve) => setTimeout(resolve, 900))
       }
     } catch (error) {
+      if (jobs()[model]?.status === "cancelled") return
       const message = error instanceof Error ? error.message : String(error)
       update(model, { status: "error", output: message })
       showToast({ title: "Could not install model", description: message })
