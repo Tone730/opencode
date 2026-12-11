@@ -137,6 +137,7 @@ try {
   }
   if (Test-Path $backup) { Remove-Item $backup -Recurse -Force }
 
+  $nvidiaDriver = $nvidiaDriver
   $metadata = [ordered]@{
     engine = "llama.cpp"
     backend = $backend
