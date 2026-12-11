@@ -6,6 +6,7 @@ import { clearBackgroundMedia, saveBackgroundMedia } from "./background"
 const LOGO_KEY = "wicked-code.custom-logo"
 const BACKGROUND_KEY = "wicked-code.custom-background"
 const CHANGE_EVENT = "wicked-code-branding-change"
+const BACKGROUND_OPACITY_KEY = "wicked-code.background-opacity"
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024
 const MAX_BACKGROUND_BYTES = 100 * 1024 * 1024
 
@@ -57,11 +58,14 @@ function readImage(file: File): Promise<string> {
 export const BrandingSettings: Component = () => {
   const [logo, setLogo] = createSignal("")
   const [background, setBackground] = createSignal("")
+  const [opacity, setOpacity] = createSignal(32)
   const [error, setError] = createSignal("")
 
   onMount(() => {
     try {
       setLogo(localStorage.getItem(LOGO_KEY) ?? "")
+      const savedOpacity = Number(localStorage.getItem(BACKGROUND_OPACITY_KEY) ?? "32")
+      setOpacity(Number.isFinite(savedOpacity) ? Math.max(10, Math.min(80, savedOpacity)) : 32)
       const saved = localStorage.getItem(BACKGROUND_KEY) ?? ""
       setBackground(saved)
       applyBackground(saved || null)
@@ -153,6 +157,30 @@ export const BrandingSettings: Component = () => {
               <input class="sr-only" type="file" accept="image/*" onChange={(event) => { const input = event.currentTarget; void upload("logo", input.files?.[0]).finally(() => { input.value = "" }) }} />
             </label>
             {logo() && <button type="button" class="text-12-medium text-v2-text-text-muted hover:text-v2-text-text-base" onClick={clearLogo}>Reset</button>}
+          </div>
+        </SettingsRow>
+        <SettingsRow title="Background intensity" description="Adjust how strongly uploaded images, GIFs, and videos appear behind the interface.">
+          <div class="flex w-full max-w-[240px] items-center gap-3">
+            <input
+              class="w-full accent-[var(--v2-text-text-accent)]"
+              type="range"
+              min="10"
+              max="80"
+              step="5"
+              value={opacity()}
+              aria-label="Background intensity"
+              onInput={(event) => {
+                const value = Number(event.currentTarget.value)
+                setOpacity(value)
+                try {
+                  localStorage.setItem(BACKGROUND_OPACITY_KEY, String(value))
+                  window.dispatchEvent(new Event(CHANGE_EVENT))
+                } catch {
+                  setError("The background intensity could not be saved.")
+                }
+              }}
+            />
+            <span class="w-10 text-right text-12-regular text-v2-text-text-muted">{opacity()}%</span>
           </div>
         </SettingsRow>
         <SettingsRow title="App background" description="Choose a built-in background, animated GIF, image, or video.">
