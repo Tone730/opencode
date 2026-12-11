@@ -34,6 +34,12 @@ export function icons(channel: string): Plugin {
     type: "application/manifest+json",
   })
 
+  iconFiles.push({
+    fileName: `${prefix}/favicon.svg`,
+    source: readFileSync(new URL("../ui/src/assets/favicon/favicon.svg", import.meta.url)),
+    type: "image/svg+xml",
+  })
+
   const files = () => [...iconFiles, webManifest()]
 
   return {
@@ -57,7 +63,7 @@ export function icons(channel: string): Plugin {
       order: "pre",
       handler(html) {
         return html
-          .replace("%OPENCODE_FAVICON%", `${base}${prefix}/favicon.ico`)
+          .replace("%OPENCODE_FAVICON%", `${base}${prefix}/favicon.svg`)
           .replace("%OPENCODE_APPLE_TOUCH_ICON%", `${base}${prefix}/apple-touch-icon.png`)
       },
     },
