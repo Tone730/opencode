@@ -35,3 +35,13 @@ test("Windows NVIDIA profiles prefer CUDA with a Vulkan fallback", () => {
   expect(settings.backend).toBe("llama.cpp CUDA (driver-compatible) / Vulkan fallback")
   expect(settings.contextTokens).toBe(4096)
 })
+
+
+test("local inference presets provide safe, balanced, and memory-capped quality modes", async () => {
+  const { localInferencePresets, resolveLocalInferencePreset } = await import("./local-model-profile")
+  expect(localInferencePresets.map((preset) => preset.id)).toEqual(["safe", "balanced", "quality"])
+  expect(resolveLocalInferencePreset("safe", windowsAmd).contextTokens).toBe(2048)
+  expect(resolveLocalInferencePreset("balanced", windowsAmd).contextTokens).toBe(4096)
+  expect(resolveLocalInferencePreset("quality", windowsAmd).contextTokens).toBe(4096)
+  expect(resolveLocalInferencePreset("quality", { platform: "linux", gpuVendor: "nvidia", vramGB: 24, systemRamGB: 64 }).contextTokens).toBe(8192)
+})
