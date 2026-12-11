@@ -102,17 +102,17 @@ export function LocalModelCatalog(props: { directory?: string }) {
 
   const installStandaloneRuntime = async () => {
     if (runtimeInstall().status === "starting" || runtimeInstall().status === "running") return
-    setRuntimeInstall({ status: "starting", output: "Preparing the official llama.cpp Vulkan runtime installer…" })
+    setRuntimeInstall({ status: "starting", output: "Detecting your GPU and preparing the matching official llama.cpp runtime…" })
     try {
       const created = await server.api.shell.create({
         command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/62ddbe2ff2f4d119c07164fa46b1d88e04f3747f/script/install-llama-vulkan.ps1\').Content; & ([scriptblock]::Create($source))"',
         cwd: props.directory,
         location: location(),
         timeout: 30 * 60 * 1000,
-        metadata: { purpose: "wicked-code-standalone-runtime-install", backend: "vulkan" },
+        metadata: { purpose: "wicked-code-standalone-runtime-install", backend: "auto" },
       })
       const id = created.data.id
-      setRuntimeInstall({ status: "running", output: "Downloading the official Windows Vulkan runtime…" })
+      setRuntimeInstall({ status: "running", output: "Downloading the official Windows CUDA or Vulkan runtime…" })
       let cursor = 0
       let output = ""
       for (let attempt = 0; attempt < 1800; attempt++) {
@@ -125,7 +125,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
         setRuntimeInstall({ status: "running", output: output || "Installing runtime…" })
         if (state.data.status !== "running") {
           if (state.data.exit !== 0) throw new Error(output || `Runtime installer exited with code ${state.data.exit ?? "unknown"}.`)
-          setRuntimeInstall({ status: "ready", output: output || "llama.cpp Vulkan runtime installed." })
+          setRuntimeInstall({ status: "ready", output: output || "llama.cpp GPU runtime installed." })
           showToast({ variant: "success", title: "Standalone runtime installed", description: "llama.cpp GPU runtime is ready. Install a GGUF model next." })
           return
         }
@@ -435,7 +435,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
         <div class="flex items-center justify-between gap-2">
           <div class="flex flex-col gap-1">
             <h4 class="text-13-semibold text-v2-text-text-base">Standalone inference · Windows AMD + NVIDIA</h4>
-            <p class="text-11-regular text-v2-text-text-muted">Cross-vendor Vulkan runtime for AMD Radeon and NVIDIA GeForce. Starter sizing targets 12 GB VRAM and 16 GB system RAM; no Ollama required.</p>
+            <p class="text-11-regular text-v2-text-text-muted">Automatically selects NVIDIA CUDA when driver-compatible, with Vulkan fallback; AMD Radeon uses Vulkan. Starter sizing targets 12 GB VRAM and 16 GB system RAM; no Ollama required.</p>
           </div>
           <Badge>Recommended</Badge>
         </div>
