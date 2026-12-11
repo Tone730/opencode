@@ -40,6 +40,10 @@ export type BuiltinSubagentID =
   | "imgui-engineer"
   | "desktop-gui-engineer"
   | "graphics-engineer"
+  | "unity-unreal-engineer"
+  | "game-modder"
+  | "performance-profiler"
+  | "binary-analysis"
 
 export type SubagentEntry =
   | { readonly id: BuiltinSubagentID; readonly builtin: true; readonly description?: string }
@@ -73,6 +77,10 @@ const BUILTIN_SUBAGENT_IDS: readonly BuiltinSubagentID[] = [
   "imgui-engineer",
   "desktop-gui-engineer",
   "graphics-engineer",
+  "unity-unreal-engineer",
+  "game-modder",
+  "performance-profiler",
+  "binary-analysis",
 ]
 
 const BUILTIN_SUBAGENT_SET = new Set<string>(BUILTIN_SUBAGENT_IDS)
@@ -95,6 +103,10 @@ const DEFAULT_SUBAGENTS = {
   "imgui-engineer": { id: "imgui-engineer", builtin: true },
   "desktop-gui-engineer": { id: "desktop-gui-engineer", builtin: true },
   "graphics-engineer": { id: "graphics-engineer", builtin: true },
+  "unity-unreal-engineer": { id: "unity-unreal-engineer", builtin: true },
+  "game-modder": { id: "game-modder", builtin: true },
+  "performance-profiler": { id: "performance-profiler", builtin: true },
+  "binary-analysis": { id: "binary-analysis", builtin: true },
 } satisfies Record<BuiltinSubagentID, SubagentEntry>
 
 function formatConfigModelSelection(value: ConfigModelValue | undefined) {
