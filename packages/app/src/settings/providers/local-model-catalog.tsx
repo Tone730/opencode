@@ -39,6 +39,12 @@ const groups = [
       { id: "devstral-2", name: "Devstral 2", note: "Large tool-using coding model for repository exploration and multi-file engineering.", url: "https://ollama.com/library/devstral-2" },
       { id: "glm-4.7-flash", name: "GLM 4.7 Flash", note: "Tool-capable reasoning model in a smaller deployment class.", url: "https://ollama.com/library/glm-4.7-flash" },
       { id: "qwen2.5-coder:32b", name: "Qwen2.5 Coder 32B", note: "Large code-specialized model for complex code generation and repair.", url: "https://ollama.com/library/qwen2.5-coder" },
+      { id: "qwen3-coder:30b", name: "Qwen3 Coder 30B", note: "Agentic coding model for repository-level tasks.", url: "https://ollama.com/library/qwen3-coder" },
+      { id: "opencoder:8b", name: "OpenCoder 8B", note: "Open and reproducible code model for practical local coding.", url: "https://ollama.com/library/opencoder" },
+      { id: "granite-code:20b", name: "Granite Code 20B", note: "IBM code intelligence model family for code generation and understanding.", url: "https://ollama.com/library/granite-code" },
+      { id: "starcoder2:15b", name: "StarCoder2 15B", note: "Larger multilingual code model for completion and code generation.", url: "https://ollama.com/library/starcoder2" },
+      { id: "deepseek-coder:33b", name: "DeepSeek Coder 33B", note: "Larger code-focused model for complex code understanding and generation.", url: "https://ollama.com/library/deepseek-coder" },
+      { id: "codegemma:7b", name: "CodeGemma 7B", note: "Compact code generation and completion model.", url: "https://ollama.com/library/codegemma" },
     ],
   },
   {
