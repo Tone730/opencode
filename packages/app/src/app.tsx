@@ -111,13 +111,21 @@ async function applyWickedBackground() {
         media.muted = true
         media.loop = true
         media.playsInline = true
+        media.setAttribute("playsinline", "")
         media.preload = "metadata"
-        void media.play().catch(() => {})
       } else {
         ;(media as HTMLImageElement).src = url
       }
+      media.addEventListener("error", () => {
+        if (revision !== wickedBackgroundRevision) return
+        removeWickedBackgroundMedia()
+        setWickedShellTransparency(false)
+        document.body.style.backgroundImage = "radial-gradient(ellipse at 20% 20%, rgba(124,58,237,.22), transparent 48%), linear-gradient(135deg, #090B14, #101827)"
+        document.documentElement.style.backgroundImage = document.body.style.backgroundImage
+      }, { once: true })
       document.body.prepend(media)
       setWickedShellTransparency(true)
+      if (media instanceof HTMLVideoElement) void media.play().catch(() => {})
       return
     } catch {
       return
