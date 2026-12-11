@@ -205,6 +205,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
           if (state.data.exit !== 0) throw new Error(output || `GGUF download exited with code ${state.data.exit ?? "unknown"}.`)
           setGgufDownload({ status: "done", output: output || "GGUF model downloaded and verified." })
           showToast({ variant: "success", title: "GGUF model downloaded", description: "Model saved in %LOCALAPPDATA%\\WickedCode\\models." })
+          await refreshGgufInventory()
           return
         }
         await new Promise((resolve) => setTimeout(resolve, 1000))
@@ -356,7 +357,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   <div class="flex flex-wrap items-center gap-2"><span class="text-12-semibold text-v2-text-text-base">{model.name}</span><Badge>{model.family === "abliterated" ? "Abliterated fine-tune" : model.family === "dolphin" ? "Dolphin fine-tune" : model.family === "coding" ? "Coding model" : "General model"}</Badge><Badge>{model.fit === "best" ? "Good fit" : model.fit === "possible" ? "Tight fit" : "Avoid on this PC"}</Badge></div>
                   <span class="text-11-regular text-v2-text-text-muted">{model.size}</span>
                   <p class="text-11-regular text-v2-text-text-muted">{model.reason}</p>
-                  <a class="text-11-regular text-v2-text-text-muted underline" href={model.url} target="_blank" rel="noreferrer">Hugging Face model files</a>
+                  <div class="flex flex-wrap items-center gap-2"><a class="text-11-regular text-v2-text-text-muted underline" href={model.url} target="_blank" rel="noreferrer">Hugging Face model files</a><Button size="normal" variant="ghost-muted" onClick={() => { setGgufRepo(model.id); setGgufFilename(""); }}>Use in GGUF downloader</Button></div>
                 </div>
               </div>
             )}
@@ -408,7 +409,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
           </Show>
         </div>
         <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={standaloneDefaults.notes}>{(note) => <li>{note}</li>}</For></ul>
-        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, quantization, and context determine what fits. These links open model cards; direct model downloading and inference-server controls are still being built. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
+        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, quantization, and context determine what fits. The GGUF downloader below now fetches public model files directly; inference-server controls and provider auto-connection are the next layer. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
       </div>
       <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
