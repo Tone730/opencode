@@ -255,6 +255,7 @@ export function getConfig() {
         ...base,
         appId,
         productName: "Wicked Code Dev",
+        protocols: { name: "Wicked Code Dev", schemes: ["opencode"] },
         publish: updateFeed("dev"),
         deb: { fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
         rpm: {
