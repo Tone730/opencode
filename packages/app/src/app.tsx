@@ -75,6 +75,14 @@ function removeWickedBackgroundMedia() {
   wickedBackgroundUrl = undefined
 }
 
+function applyWickedBackgroundFallback() {
+  const fallback =
+    "radial-gradient(ellipse at 20% 20%, rgba(124,58,237,.22), transparent 48%), linear-gradient(135deg, #090B14, #101827)"
+  document.body.style.backgroundImage = fallback
+  document.documentElement.style.backgroundImage = fallback
+  setWickedShellTransparency(true)
+}
+
 async function applyWickedBackground() {
   if (typeof document === "undefined") return
   const revision = ++wickedBackgroundRevision
@@ -89,7 +97,11 @@ async function applyWickedBackground() {
     document.documentElement.style.backgroundImage = "none"
     try {
       const blob = await loadBackgroundMedia()
-      if (revision !== wickedBackgroundRevision || !blob) return
+      if (revision !== wickedBackgroundRevision) return
+      if (!blob) {
+        applyWickedBackgroundFallback()
+        return
+      }
       const url = URL.createObjectURL(blob)
       wickedBackgroundUrl = url
       const media = document.createElement(blob.type.startsWith("video/") ? "video" : "img")
@@ -119,15 +131,14 @@ async function applyWickedBackground() {
       media.addEventListener("error", () => {
         if (revision !== wickedBackgroundRevision) return
         removeWickedBackgroundMedia()
-        setWickedShellTransparency(false)
-        document.body.style.backgroundImage = "radial-gradient(ellipse at 20% 20%, rgba(124,58,237,.22), transparent 48%), linear-gradient(135deg, #090B14, #101827)"
-        document.documentElement.style.backgroundImage = document.body.style.backgroundImage
+        applyWickedBackgroundFallback()
       }, { once: true })
       document.body.prepend(media)
       setWickedShellTransparency(true)
       if (media instanceof HTMLVideoElement) void media.play().catch(() => {})
       return
     } catch {
+      if (revision === wickedBackgroundRevision) applyWickedBackgroundFallback()
       return
     }
   }
