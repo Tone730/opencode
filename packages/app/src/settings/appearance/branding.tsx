@@ -254,7 +254,7 @@ export const BrandingSettings: Component = () => {
         </SettingsRow>
       </SettingsList>
       {error() && <p role="alert" class="mt-2 text-12-regular text-v2-text-text-muted">{error()}</p>}
-      <p class="mt-2 text-11-regular text-v2-text-text-muted">Logos are limited to 2 MB. Background images, animated GIFs, and videos are saved in browser storage (up to 100 MB). Supported playback depends on the browser and video codec.</p>
+      <p class="mt-2 text-11-regular text-v2-text-text-muted">Logos are limited to 2 MB. Background images, animated GIFs, and videos are saved in this browser (up to 100 MB); they do not automatically sync to other devices. MP4 and WebM are recommended for video backgrounds. Playback depends on the browser and video codec.</p>
     </div>
   )
 }
