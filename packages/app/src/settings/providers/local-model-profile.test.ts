@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { assessLocalModelVariant, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const windowsAmd = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
 
@@ -101,4 +101,28 @@ test("hardware report parser preserves fallback VRAM when Windows cannot report 
   expect(report?.profile).toEqual({ platform: "windows", gpuVendor: "nvidia", vramGB: 12, systemRamGB: 32 })
   expect(report?.vramDetected).toBe(false)
   expect(parseLocalHardwareReport("not a hardware report")).toBeUndefined()
+})
+
+
+test("adaptive inference plan reduces memory pressure and exposes CPU offload", () => {
+  const gb = 1024 ** 3
+  const plan = planLocalInference({
+    modelBytes: 8 * gb,
+    profile: windowsAmd,
+    freeVramGB: 9,
+    availableRamGB: 10,
+    requestedContext: 8192,
+    logicalCores: 16,
+  })
+  expect(plan.cpuOffload).toBe(true)
+  expect(plan.gpuBudgetGB).toBeLessThanOrEqual(9)
+  expect(plan.contextTokens).toBeLessThanOrEqual(8192)
+  expect(plan.threads).toBe(8)
+  expect(plan.warnings.length).toBeGreaterThan(0)
+})
+
+test("adaptive inference plan handles unknown file sizes safely", () => {
+  const plan = planLocalInference({ modelBytes: 0, profile: windowsAmd })
+  expect(plan.estimatedModelGB).toBe(0)
+  expect(plan.warnings.some((warning) => warning.includes("unknown"))).toBe(true)
 })
