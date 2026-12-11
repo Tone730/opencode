@@ -8,10 +8,22 @@ export function OpenCodeLogo(props: { class?: string }) {
 
   onMount(() => {
     const load = () => {
+      let value = ""
       try {
-        setCustomLogo(localStorage.getItem(LOGO_KEY) ?? "")
+        value = localStorage.getItem(LOGO_KEY) ?? ""
       } catch {
-        setCustomLogo("")
+        value = ""
+      }
+      setCustomLogo(value)
+      const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+      if (icon) {
+        icon.dataset.wickedOriginalHref ??= icon.href
+        icon.href = value || icon.dataset.wickedOriginalHref
+      }
+      const touchIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')
+      if (touchIcon) {
+        touchIcon.dataset.wickedOriginalHref ??= touchIcon.href
+        touchIcon.href = value || touchIcon.dataset.wickedOriginalHref
       }
     }
     load()
