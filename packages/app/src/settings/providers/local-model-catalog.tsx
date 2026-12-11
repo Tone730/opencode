@@ -87,7 +87,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [runtimeInstall, setRuntimeInstall] = createSignal<{ status: "idle" | "starting" | "running" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
   const [ggufRepo, setGgufRepo] = createSignal("")
   const [ggufFilename, setGgufFilename] = createSignal("")
-  const [ggufDownload, setGgufDownload] = createSignal<{ status: "idle" | "starting" | "running" | "done" | "error"; output: string }>({ status: "idle", output: "" })
+  const [ggufDownload, setGgufDownload] = createSignal<{ status: "idle" | "starting" | "running" | "done" | "error" | "cancelled"; output: string; id?: string; progress?: number }>({ status: "idle", output: "" })
   const [ggufInventory, setGgufInventory] = createSignal<{ status: "idle" | "loading" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
   const [serverModelPath, setServerModelPath] = createSignal("")
   const [serverPort, setServerPort] = createSignal("12345")
@@ -301,7 +301,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
         metadata: { purpose: "wicked-code-huggingface-gguf-download", repo },
       })
       const id = created.data.id
-      setGgufDownload({ status: "running", output: "Connected to Hugging Face. Downloading model…" })
+      setGgufDownload({ status: "running", id, progress: 0, output: "Connected to Hugging Face. Downloading model…" })
       let cursor = 0
       let output = ""
       for (let attempt = 0; attempt < 21_600; attempt++) {
@@ -311,10 +311,13 @@ export function LocalModelCatalog(props: { directory?: string }) {
         ])
         cursor = page.data.cursor
         output += page.data.output
-        setGgufDownload({ status: "running", output: output || "Downloading GGUF model…" })
+        if (ggufDownload().status === "cancelled") return
+        const progressMatches = [...output.matchAll(/(?:^|\\s)(\\d{1,3}(?:\\.\\d+)?)%/gm)]
+        const progress = progressMatches.length ? Math.min(100, Number(progressMatches[progressMatches.length - 1]![1])) : undefined
+        setGgufDownload({ status: "running", id, progress, output: output || "Downloading GGUF model…" })
         if (state.data.status !== "running") {
           if (state.data.exit !== 0) throw new Error(output || `GGUF download exited with code ${state.data.exit ?? "unknown"}.`)
-          setGgufDownload({ status: "done", output: output || "GGUF model downloaded and verified." })
+          setGgufDownload({ status: "done", progress: 100, output: output || "GGUF model downloaded and verified." })
           showToast({ variant: "success", title: "GGUF model downloaded", description: "Model saved in %LOCALAPPDATA%\\WickedCode\\models." })
           await refreshGgufInventory()
           return
