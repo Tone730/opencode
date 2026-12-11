@@ -67,7 +67,7 @@ Write-Output "A .partial file is retained if interrupted; rerun to resume."
 
 $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
 if (-not $curl) { throw "curl.exe is required (included with supported Windows versions)." }
-$curlArgs = @("--fail", "--location", "--show-error", "--retry", "8", "--retry-delay", "2", "--retry-all-errors", "--continue-at", "-", "--output", $partial, "--header", "User-Agent: WickedCode-LocalModelManager/1.0")
+$curlArgs = @("--fail", "--location", "--show-error", "--retry", "8", "--retry-delay", "2", "--continue-at", "-", "--output", $partial, "--header", "User-Agent: WickedCode-LocalModelManager/1.0")
 if (-not [string]::IsNullOrWhiteSpace($token)) { $curlArgs += @("--header", "Authorization: Bearer $token") }
 $curlArgs += $downloadUri
 & $curl.Source @curlArgs
