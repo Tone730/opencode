@@ -40,6 +40,10 @@ const backgrounds = [
   { id: "emerald", name: "Emerald Matrix", value: "radial-gradient(ellipse at 50% 0%, rgba(16,185,129,.24), transparent 58%), repeating-linear-gradient(90deg, rgba(52,211,153,.045) 0px, rgba(52,211,153,.045) 1px, transparent 1px, transparent 32px), #06120F" },
   { id: "hologram", name: "Holographic", value: "radial-gradient(ellipse at 10% 15%, rgba(34,211,238,.24), transparent 42%), radial-gradient(ellipse at 90% 20%, rgba(236,72,153,.2), transparent 44%), radial-gradient(ellipse at 55% 100%, rgba(168,85,247,.25), transparent 52%), #0B0B19" },
   { id: "gold", name: "Golden Hour", value: "radial-gradient(ellipse at 80% 15%, rgba(251,191,36,.22), transparent 46%), radial-gradient(ellipse at 15% 85%, rgba(249,115,22,.18), transparent 48%), linear-gradient(135deg, #17120B, #090B14)" },
+  { id: "glitchwave", name: "Glitchwave", value: "linear-gradient(115deg, transparent 0 42%, rgba(236,72,153,.12) 42% 44%, transparent 44% 58%, rgba(34,211,238,.12) 58% 60%, transparent 60%), repeating-linear-gradient(0deg, rgba(168,85,247,.055) 0px, rgba(168,85,247,.055) 1px, transparent 1px, transparent 28px), linear-gradient(135deg, #160B24, #080B18)" },
+  { id: "solar", name: "Solar Flare", value: "radial-gradient(ellipse at 78% 18%, rgba(251,146,60,.3), transparent 34%), radial-gradient(ellipse at 65% 28%, rgba(239,68,68,.18), transparent 54%), linear-gradient(145deg, #1B0B12, #100B18 62%, #090B14)" },
+  { id: "phantom", name: "Phantom Circuit", value: "radial-gradient(ellipse at 15% 85%, rgba(99,102,241,.22), transparent 48%), repeating-linear-gradient(90deg, rgba(129,140,248,.06) 0px, rgba(129,140,248,.06) 1px, transparent 1px, transparent 36px), repeating-linear-gradient(0deg, rgba(34,211,238,.045) 0px, rgba(34,211,238,.045) 1px, transparent 1px, transparent 36px), #080D1A" },
+  { id: "abyss", name: "Abyssal", value: "radial-gradient(ellipse at 50% 110%, rgba(8,145,178,.26), transparent 56%), radial-gradient(ellipse at 10% 10%, rgba(30,64,175,.2), transparent 48%), linear-gradient(145deg, #04121B, #050914 70%)" },
 ] as const
 
 function applyBackground(value: string | null) {
