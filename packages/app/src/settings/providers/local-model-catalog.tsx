@@ -253,6 +253,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
         if (state.data.status !== "running") {
           if (state.data.exit !== 0) throw new Error(output || "Could not scan the local model folder.")
           setGgufInventory({ status: "ready", output: output.trim() || "No downloaded GGUF models yet." })
+          const firstModel = output.split(/\r?\n/).map((line) => line.split("|")[0]?.trim()).find((path) => path?.toLowerCase().endsWith(".gguf"))
+          if (firstModel && !serverModelPath()) setServerModelPath(firstModel)
           return
         }
         await new Promise((resolve) => setTimeout(resolve, 500))
@@ -508,6 +510,13 @@ export function LocalModelCatalog(props: { directory?: string }) {
           </div>
           <Show when={ggufInventory().output}>
             <pre class="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{ggufInventory().output}</pre>
+          </Show>
+          <Show when={ggufInventory().status === "ready" && ggufInventory().output.includes(".gguf")}>
+            <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Choose downloaded model
+              <select class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base" value={serverModelPath()} onChange={(event) => setServerModelPath(event.currentTarget.value)}>
+                <For each={ggufInventory().output.split(/\r?\n/).map((line) => line.split("|")[0]?.trim()).filter((path) => path?.toLowerCase().endsWith(".gguf"))}>{(path) => <option value={path}>{path}</option>}</For>
+              </select>
+            </label>
           </Show>
         </div>
         <div class="rounded-md border border-border-base p-3 flex flex-col gap-2">
