@@ -22,7 +22,20 @@ export type AgentModelRef = {
   readonly variant?: string
 }
 
-export type BuiltinSubagentID = "general" | "explore" | "game-dev" | "reverse-engineer" | "network-engineer" | "systems-engineer" | "security-researcher"
+export type BuiltinSubagentID =
+  | "general"
+  | "explore"
+  | "game-dev"
+  | "reverse-engineer"
+  | "network-engineer"
+  | "systems-engineer"
+  | "security-researcher"
+  | "database-engineer"
+  | "cloud-engineer"
+  | "ai-engineer"
+  | "frontend-engineer"
+  | "qa-engineer"
+  | "embedded-engineer"
 
 export type SubagentEntry =
   | { readonly id: BuiltinSubagentID; readonly builtin: true; readonly description?: string }
@@ -38,13 +51,38 @@ export type AgentModelController = {
   readonly select: (value: string) => void
 }
 
-const BUILTIN_SUBAGENT_IDS: readonly BuiltinSubagentID[] = [\n  "general",\n  "explore",\n  "game-dev",\n  "reverse-engineer",\n  "network-engineer",\n  "systems-engineer",\n  "security-researcher",\n]
+const BUILTIN_SUBAGENT_IDS: readonly BuiltinSubagentID[] = [
+  "general",
+  "explore",
+  "game-dev",
+  "reverse-engineer",
+  "network-engineer",
+  "systems-engineer",
+  "security-researcher",
+  "database-engineer",
+  "cloud-engineer",
+  "ai-engineer",
+  "frontend-engineer",
+  "qa-engineer",
+  "embedded-engineer",
+]
 
 const BUILTIN_SUBAGENT_SET = new Set<string>(BUILTIN_SUBAGENT_IDS)
 
 const DEFAULT_SUBAGENTS = {
   general: { id: "general", builtin: true },
-  explore: { id: "explore", builtin: true },\n  "game-dev": { id: "game-dev", builtin: true },\n  "reverse-engineer": { id: "reverse-engineer", builtin: true },\n  "network-engineer": { id: "network-engineer", builtin: true },\n  "systems-engineer": { id: "systems-engineer", builtin: true },\n  "security-researcher": { id: "security-researcher", builtin: true },\n  "database-engineer": { id: "database-engineer", builtin: true },\n  "cloud-engineer": { id: "cloud-engineer", builtin: true },\n  "ai-engineer": { id: "ai-engineer", builtin: true },\n  "frontend-engineer": { id: "frontend-engineer", builtin: true },\n  "qa-engineer": { id: "qa-engineer", builtin: true },\n  "embedded-engineer": { id: "embedded-engineer", builtin: true },
+  explore: { id: "explore", builtin: true },
+  "game-dev": { id: "game-dev", builtin: true },
+  "reverse-engineer": { id: "reverse-engineer", builtin: true },
+  "network-engineer": { id: "network-engineer", builtin: true },
+  "systems-engineer": { id: "systems-engineer", builtin: true },
+  "security-researcher": { id: "security-researcher", builtin: true },
+  "database-engineer": { id: "database-engineer", builtin: true },
+  "cloud-engineer": { id: "cloud-engineer", builtin: true },
+  "ai-engineer": { id: "ai-engineer", builtin: true },
+  "frontend-engineer": { id: "frontend-engineer", builtin: true },
+  "qa-engineer": { id: "qa-engineer", builtin: true },
+  "embedded-engineer": { id: "embedded-engineer", builtin: true },
 } satisfies Record<BuiltinSubagentID, SubagentEntry>
 
 function formatConfigModelSelection(value: ConfigModelValue | undefined) {
