@@ -168,6 +168,9 @@ export function SettingsAbout(props: { active: boolean }) {
           <bdi dir="ltr">{language.t("settings.about.website")}</bdi>
         </ExternalLink>
       </p>
+      <p class="settings-about-faint">
+        <ExternalLink href="https://discord.gg/WickzLeakz">Join the Wicked Code Discord community</ExternalLink>
+      </p>
 
       <div class="settings-about-details">
         <p>Wicked Code is a customizable AI coding workspace built on the open-source OpenCode project.</p>
