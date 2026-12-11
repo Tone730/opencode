@@ -219,16 +219,25 @@ export const BrandingSettings: Component = () => {
                   title={item.name}
                   aria-label={item.name}
                   aria-pressed={background() === item.value}
-                  class="h-8 w-10 rounded-md border border-v2-border-border-base ring-offset-2"
+                  class="relative flex h-8 w-10 items-center justify-center rounded-md border border-v2-border-border-base ring-offset-2 transition-[outline,transform] hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--v2-icon-icon-accent)]"
                   style={{ "background-image": item.value, "background-size": "cover", "outline": background() === item.value ? "2px solid var(--v2-icon-icon-accent)" : "none" }}
                   onClick={() => chooseBackground(item.value)}
-                />
+                >
+                  <Show when={background() === item.value}>
+                    <span aria-hidden="true" class="flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-[11px] font-bold text-white">✓</span>
+                  </Show>
+                </button>
               )}
             </For>
             <label class="cursor-pointer rounded-md border border-v2-border-border-base px-3 py-1.5 text-12-medium hover:bg-v2-background-bg-hover">
               Upload image / GIF / video
               <input class="sr-only" type="file" accept="image/*,video/*" onChange={(event) => { const input = event.currentTarget; void upload("background", input.files?.[0]).finally(() => { input.value = "" }) }} />
             </label>
+            <Show when={background() && background() !== "media"}>
+              <span class="w-full text-right text-11-regular text-v2-text-text-muted" aria-live="polite">
+                Selected: {backgrounds.find((item) => item.value === background())?.name ?? "Custom background"}
+              </span>
+            </Show>
             {background() === "media" && mediaPreview() && (
               <div class="flex w-full items-center gap-2">
                 <Show when={mediaPreviewType().startsWith("video/")} fallback={<img src={mediaPreview()} alt="Custom background preview" class="h-12 w-20 rounded-md border border-v2-border-border-base object-cover" />}>
