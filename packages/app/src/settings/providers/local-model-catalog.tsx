@@ -87,6 +87,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [runtimeInstall, setRuntimeInstall] = createSignal<{ status: "idle" | "starting" | "running" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
   const [ggufRepo, setGgufRepo] = createSignal("")
   const [ggufFilename, setGgufFilename] = createSignal("")
+  const [ggufVariants, setGgufVariants] = createSignal<{ filename: string; quantization: string; sizeBytes: number; recommended: boolean }[]>([])
+  const [variantStatus, setVariantStatus] = createSignal<"idle" | "loading" | "ready" | "error">("idle")
   const [ggufDownload, setGgufDownload] = createSignal<{ status: "idle" | "starting" | "running" | "done" | "error" | "cancelled"; output: string; id?: string; progress?: number }>({ status: "idle", output: "" })
   const [ggufInventory, setGgufInventory] = createSignal<{ status: "idle" | "loading" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
   const [serverModelPath, setServerModelPath] = createSignal("")
@@ -271,6 +273,54 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const message = error instanceof Error ? error.message : String(error)
       setGgufInventory({ status: "error", output: message })
       showToast({ title: "Could not scan GGUF models", description: message })
+    }
+  }
+
+  const findGgufVariants = async () => {
+    const repo = ggufRepo().trim()
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(repo)) {
+      showToast({ title: "Invalid Hugging Face repository", description: "Enter a repository as owner/model-name." })
+      return
+    }
+    setVariantStatus("loading")
+    setGgufVariants([])
+    try {
+      const escapedRepo = repo.replace(/'/g, "''")
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/2a92906b5a71178f016457e8a7d6162b3fbcd18b/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) -RepoId '${escapedRepo}' -ListOnly`
+      const created = await server.api.shell.create({
+        command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodePowerShellCommand(command)}`,
+        cwd: props.directory,
+        location: location(),
+        timeout: 120_000,
+        metadata: { purpose: "wicked-code-gguf-variant-discovery", repo },
+      })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id: created.data.id, location: location() }),
+          server.api.shell.output({ id: created.data.id, location: location(), cursor, limit: 24_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || "Could not list GGUF variants.")
+          const line = output.split(/\r?\n/).find((item) => item.startsWith("VARIANTS_JSON:"))
+          if (!line) throw new Error("Hugging Face returned no GGUF variant metadata.")
+          const parsed = JSON.parse(line.slice("VARIANTS_JSON:".length))
+          const variants = (Array.isArray(parsed) ? parsed : [parsed]).filter((item) => typeof item.filename === "string" && item.filename.toLowerCase().endsWith(".gguf"))
+          setGgufVariants(variants)
+          setVariantStatus("ready")
+          const preferred = variants.find((item) => item.recommended) ?? variants.find((item) => item.quantization.startsWith("Q4"))
+          if (preferred) setGgufFilename(preferred.filename)
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+      throw new Error("Timed out while listing model variants.")
+    } catch (error) {
+      setVariantStatus("error")
+      showToast({ title: "Could not list GGUF variants", description: error instanceof Error ? error.message : String(error) })
     }
   }
 
@@ -509,12 +559,24 @@ export function LocalModelCatalog(props: { directory?: string }) {
             onInput={(event) => setGgufFilename(event.currentTarget.value)}
           />
           <div class="flex items-center gap-2">
+            <Button size="normal" variant="secondary" disabled={!ggufRepo().trim() || variantStatus() === "loading"} onClick={() => void findGgufVariants()}>
+              <Icon name="list" />{variantStatus() === "loading" ? "Finding variants…" : "Find GGUF variants"}
+            </Button>
             <Button size="normal" variant="primary" disabled={!ggufRepo().trim() || ggufDownload().status === "starting" || ggufDownload().status === "running"} onClick={() => void downloadGguf()}>
               <Icon name="download" />
               {ggufDownload().status === "starting" || ggufDownload().status === "running" ? "Downloading…" : "Download GGUF"}
             </Button>
             <span class="text-11-regular text-v2-text-text-muted">Saved under %LOCALAPPDATA%\\WickedCode\\models</span>
           </div>
+          <Show when={variantStatus() === "ready" && ggufVariants().length > 0}>
+            <div class="flex flex-col gap-2 rounded-md border border-border-base p-2">
+              <span class="text-11-semibold text-v2-text-text-base">Available GGUF variants ({ggufVariants().length})</span>
+              <select class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-12-regular text-v2-text-text-base" aria-label="Choose GGUF quantization variant" value={ggufFilename()} onChange={(event) => setGgufFilename(event.currentTarget.value)}>
+                <For each={ggufVariants()}>{(variant) => <option value={variant.filename}>{variant.recommended ? "Recommended · " : ""}{variant.quantization} · {variant.sizeBytes ? `${(variant.sizeBytes / 1024 / 1024 / 1024).toFixed(2)} GB` : "size unavailable"} · {variant.filename}</option>}</For>
+              </select>
+              <p class="text-11-regular text-v2-text-text-muted">Q4_K_M is preferred for this 12 GB VRAM / 16 GB RAM target when available. File size is a download estimate, not a guarantee of runtime memory use.</p>
+            </div>
+          </Show>
           <Show when={ggufDownload().status === "running" && ggufDownload().progress !== undefined}>
             <div class="flex flex-col gap-1">
               <div class="flex justify-between text-11-regular text-v2-text-text-muted"><span>Transfer progress</span><span>{ggufDownload().progress!.toFixed(1)}%</span></div>
