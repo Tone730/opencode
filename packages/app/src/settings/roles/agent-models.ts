@@ -44,7 +44,7 @@ const BUILTIN_SUBAGENT_SET = new Set<string>(BUILTIN_SUBAGENT_IDS)
 
 const DEFAULT_SUBAGENTS = {
   general: { id: "general", builtin: true },
-  explore: { id: "explore", builtin: true },\n  "game-dev": { id: "game-dev", builtin: true },\n  "reverse-engineer": { id: "reverse-engineer", builtin: true },\n  "network-engineer": { id: "network-engineer", builtin: true },\n  "systems-engineer": { id: "systems-engineer", builtin: true },\n  "security-researcher": { id: "security-researcher", builtin: true },
+  explore: { id: "explore", builtin: true },\n  "game-dev": { id: "game-dev", builtin: true },\n  "reverse-engineer": { id: "reverse-engineer", builtin: true },\n  "network-engineer": { id: "network-engineer", builtin: true },\n  "systems-engineer": { id: "systems-engineer", builtin: true },\n  "security-researcher": { id: "security-researcher", builtin: true },\n  "database-engineer": { id: "database-engineer", builtin: true },\n  "cloud-engineer": { id: "cloud-engineer", builtin: true },\n  "ai-engineer": { id: "ai-engineer", builtin: true },\n  "frontend-engineer": { id: "frontend-engineer", builtin: true },\n  "qa-engineer": { id: "qa-engineer", builtin: true },\n  "embedded-engineer": { id: "embedded-engineer", builtin: true },
 } satisfies Record<BuiltinSubagentID, SubagentEntry>
 
 function formatConfigModelSelection(value: ConfigModelValue | undefined) {
