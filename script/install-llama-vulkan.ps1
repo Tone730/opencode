@@ -1,18 +1,39 @@
-# Installs the official cross-vendor llama.cpp Windows x64 Vulkan runtime for AMD and NVIDIA GPUs.
-# No administrator rights or Ollama installation are required.
+# Installs an official llama.cpp Windows x64 runtime selected for the detected GPU.
+# NVIDIA: CUDA 13.5 or 12.4 when the installed driver supports it, otherwise Vulkan.
+# AMD Radeon: Vulkan. No administrator rights or Ollama installation are required.
 [CmdletBinding()]
 param(
-  [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA "WickedCode\runtime\llama.cpp\vulkan")
+  [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA "WickedCode\runtime\llama.cpp\active")
 )
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 if (-not $IsWindows -and $env:OS -ne "Windows_NT") {
-  throw "The Wicked Code Vulkan runtime installer only supports Windows."
+  throw "The Wicked Code runtime installer only supports Windows."
 }
 if (-not [Environment]::Is64BitOperatingSystem) {
-  throw "The standalone Vulkan runtime requires 64-bit Windows."
+  throw "The standalone runtime requires 64-bit Windows."
+}
+
+function Get-ReleaseAsset($Assets, [string]$Pattern) {
+  return $Assets | Where-Object { $_.name -match $Pattern } | Select-Object -First 1
+}
+
+function Save-VerifiedAsset($Asset, [string]$Destination, $Headers) {
+  Write-Output "Downloading $($Asset.name)"
+  Invoke-WebRequest -Uri $Asset.browser_download_url -OutFile $Destination -Headers $Headers
+  $actual = (Get-FileHash -Path $Destination -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($Asset.digest -and $Asset.digest.StartsWith("sha256:")) {
+    $expected = $Asset.digest.Substring(7).ToLowerInvariant()
+    if ($actual -ne $expected) {
+      throw "SHA-256 verification failed for $($Asset.name)."
+    }
+    Write-Output "SHA-256 verified: $($Asset.name)"
+  } else {
+    Write-Warning "GitHub did not publish an asset digest for $($Asset.name); checksum recorded locally."
+  }
+  return $actual
 }
 
 $headers = @{ "User-Agent" = "WickedCode-StandaloneRuntime-Installer" }
@@ -26,43 +47,77 @@ $gpuVendor = if ($adapters | Where-Object { $_ -match "NVIDIA|GeForce|Quadro|RTX
 } else {
   "unknown"
 }
+
+$backend = "vulkan"
+$cudaVersion = $null
+if ($gpuVendor -eq "nvidia") {
+  $nvidiaSmi = Get-Command "nvidia-smi.exe" -ErrorAction SilentlyContinue
+  if ($nvidiaSmi) {
+    $driverText = (& $nvidiaSmi.Source --query-gpu=driver_version --format=csv,noheader 2>$null | Select-Object -First 1).Trim()
+    try {
+      $driver = [version]$driverText
+      if ($driver -ge [version]"580.0") {
+        $cudaVersion = "13.5"
+      } elseif ($driver -ge [version]"525.0") {
+        $cudaVersion = "12.4"
+      }
+    } catch {
+      Write-Warning "Could not parse NVIDIA driver version '$driverText'; using Vulkan fallback."
+    }
+  } else {
+    Write-Output "NVIDIA driver utility not found; using cross-vendor Vulkan."
+  }
+}
+
 Write-Output "Detected display adapters: $($adapters -join '; ')"
-Write-Output "GPU vendor profile: $gpuVendor"
-Write-Output "Selecting Vulkan: one runtime supports AMD and NVIDIA without requiring CUDA or ROCm."
+Write-Output "Detected GPU vendor: $gpuVendor"
+if ($cudaVersion) { Write-Output "NVIDIA driver supports CUDA runtime $cudaVersion." }
+
 $release = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest" -Headers $headers
-$asset = $release.assets | Where-Object { $_.name -match "^llama-.*-bin-win-vulkan-x64\.zip$" } | Select-Object -First 1
+$asset = $null
+$runtimeAssets = @()
+if ($cudaVersion) {
+  $cudaPattern = "^llama-.*-bin-win-cuda-$([regex]::Escape($cudaVersion))-x64\.zip$"
+  $cudartPattern = "^cudart-llama-bin-win-cuda-$([regex]::Escape($cudaVersion))-x64\.zip$"
+  $cudaAsset = Get-ReleaseAsset $release.assets $cudaPattern
+  $cudartAsset = Get-ReleaseAsset $release.assets $cudartPattern
+  if ($cudaAsset -and $cudartAsset) {
+    $backend = "cuda-$cudaVersion"
+    $asset = $cudaAsset
+    $runtimeAssets = @($cudaAsset, $cudartAsset)
+  } else {
+    Write-Warning "Matching CUDA runtime and DLL archives were not both published; falling back to Vulkan."
+  }
+}
 if (-not $asset) {
-  throw "The latest official llama.cpp release does not publish a Windows x64 Vulkan archive."
+  $asset = Get-ReleaseAsset $release.assets "^llama-.*-bin-win-vulkan-x64\.zip$"
+  if (-not $asset) {
+    throw "The latest official llama.cpp release does not publish a Windows x64 Vulkan archive."
+  }
+  $runtimeAssets = @($asset)
+  $backend = "vulkan"
 }
 
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("wicked-code-llama-" + [Guid]::NewGuid().ToString("N"))
-$archive = Join-Path $tempRoot $asset.name
 $expanded = Join-Path $tempRoot "expanded"
+$staging = "$InstallRoot.staging"
 $parent = Split-Path -Parent $InstallRoot
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+$hashes = @{}
 try {
   Write-Output "Release: $($release.tag_name)"
-  Write-Output "Downloading official Vulkan runtime: $($asset.name)"
-  Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive -Headers $headers
-
-  if ($asset.digest -and $asset.digest.StartsWith("sha256:")) {
-    $expected = $asset.digest.Substring(7).ToLowerInvariant()
-    $actual = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actual -ne $expected) {
-      throw "SHA-256 verification failed for the downloaded llama.cpp archive."
-    }
-    Write-Output "SHA-256 verified."
-  } else {
-    Write-Warning "GitHub did not publish an asset digest for this release; archive integrity could not be independently checked."
+  Write-Output "Selected backend: $backend"
+  foreach ($runtimeAsset in $runtimeAssets) {
+    $archive = Join-Path $tempRoot $runtimeAsset.name
+    $hashes[$runtimeAsset.name] = Save-VerifiedAsset $runtimeAsset $archive $headers
+    Expand-Archive -Path $archive -DestinationPath $expanded -Force
   }
 
-  Expand-Archive -Path $archive -DestinationPath $expanded -Force
   $server = Get-ChildItem -Path $expanded -Filter "llama-server.exe" -File -Recurse | Select-Object -First 1
   if (-not $server) {
     throw "The downloaded archive did not contain llama-server.exe."
   }
 
-  $staging = "$InstallRoot.staging"
   if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
   New-Item -ItemType Directory -Path $staging -Force | Out-Null
   Copy-Item -Path (Join-Path $server.Directory.FullName "*") -Destination $staging -Recurse -Force
@@ -84,18 +139,19 @@ try {
 
   $metadata = [ordered]@{
     engine = "llama.cpp"
-    backend = "vulkan"
+    backend = $backend
     gpuVendor = $gpuVendor
     detectedAdapters = $adapters
+    nvidiaDriver = if ($driverText) { $driverText } else { $null }
     platform = "windows-x64"
     release = $release.tag_name
-    asset = $asset.name
-    sha256 = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+    assets = @($runtimeAssets | ForEach-Object { $_.name })
+    sha256 = $hashes
     installedAt = (Get-Date).ToUniversalTime().ToString("o")
     executable = (Join-Path $InstallRoot "llama-server.exe")
   }
-  $metadata | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $InstallRoot "wicked-runtime.json") -Encoding UTF8
-  Write-Output "Wicked Code cross-vendor standalone runtime installed successfully."
+  $metadata | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $InstallRoot "wicked-runtime.json") -Encoding UTF8
+  Write-Output "Wicked Code runtime installed successfully ($backend)."
   Write-Output "Executable: $(Join-Path $InstallRoot 'llama-server.exe')"
 } finally {
   if (Test-Path $tempRoot) { Remove-Item $tempRoot -Recurse -Force -ErrorAction SilentlyContinue }
