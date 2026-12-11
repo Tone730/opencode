@@ -139,6 +139,39 @@ export function LocalModelCatalog(props: { directory?: string }) {
     }
   }
 
+  const registerLocalProvider = async () => {
+    if (llamaServer().status !== "running") {
+      showToast({ title: "Start the local server first", description: "Registering the provider requires a healthy local inference endpoint." })
+      return
+    }
+    try {
+      await server.api.config.update({
+        providers: {
+          "wicked-local": {
+            name: "Wicked Code Local",
+            package: "@opencode/ai/providers/openai-compatible",
+            settings: {
+              baseURL: `http://127.0.0.1:${serverPort()}/v1`,
+              provider: "wicked-local",
+            },
+            models: {
+              "wicked-local": {
+                name: "Wicked Code GGUF",
+                type: "chat",
+                limit: { context: Number(serverContext()), output: 4096 },
+                capabilities: { tools: true, input: ["text"], output: ["text"] },
+              },
+            },
+          },
+        },
+      })
+      showToast({ variant: "success", title: "Local provider registered", description: "Wicked Code Local is available in the model selector as wicked-local." })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      showToast({ title: "Could not register local provider", description: message })
+    }
+  }
+
   const manageLlamaServer = async (action: "Start" | "Stop" | "Status") => {
     if (llamaServer().status === "starting" || llamaServer().status === "stopping") return
     if (action === "Start" && !serverModelPath().trim()) {
@@ -477,8 +510,29 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <pre class="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{ggufInventory().output}</pre>
           </Show>
         </div>
+        <div class="rounded-md border border-border-base p-3 flex flex-col gap-2">
+          <div class="flex flex-col gap-1">
+            <h4 class="text-13-semibold text-v2-text-text-base">Local inference server</h4>
+            <p class="text-11-regular text-v2-text-text-muted">Runs llama-server on 127.0.0.1 only. Choose a GGUF file from the inventory above and start the local API.</p>
+          </div>
+          <input class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base" aria-label="GGUF model path" placeholder="%LOCALAPPDATA%\\WickedCode\\models\\repository\\model.gguf" value={serverModelPath()} onInput={(event) => setServerModelPath(event.currentTarget.value)} />
+          <div class="grid grid-cols-3 gap-2">
+            <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Port<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverPort()} onInput={(event) => setServerPort(event.currentTarget.value)} /></label>
+            <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Context<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverContext()} onInput={(event) => setServerContext(event.currentTarget.value)} /></label>
+            <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">GPU layers<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverGpuLayers()} onInput={(event) => setServerGpuLayers(event.currentTarget.value)} /></label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button size="normal" variant="primary" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Start")}><Icon name="play" />Start server</Button>
+            <Button size="normal" variant="secondary" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Stop")}><Icon name="square" />Stop server</Button>
+            <Button size="normal" variant="ghost-muted" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Status")}><Icon name="refresh-cw" />Check status</Button>
+            <Button size="normal" variant="secondary" disabled={llamaServer().status !== "running"} onClick={() => void registerLocalProvider()}><Icon name="plug" />Register provider</Button>
+          </div>
+          <Show when={llamaServer().output}>
+            <pre class="max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{llamaServer().output}</pre>
+          </Show>
+        </div>
         <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={standaloneDefaults.notes}>{(note) => <li>{note}</li>}</For></ul>
-        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, quantization, and context determine what fits. The GGUF downloader fetches public model files directly, and the local inference server can now be started and stopped from this panel. Provider registration is the next integration step. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
+        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, quantization, and context determine what fits. The GGUF downloader fetches public model files directly, and the local inference server can now be started and stopped from this panel. Register provider adds a local OpenAI-compatible model entry to Wicked Code's global configuration. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
       </div>
       <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
