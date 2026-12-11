@@ -9,6 +9,22 @@ const CHANGE_EVENT = "wicked-code-branding-change"
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024
 const MAX_BACKGROUND_BYTES = 100 * 1024 * 1024
 
+function detectedMediaType(file: File): string {
+  if (file.type) return file.type
+  const extension = file.name.split(".").pop()?.toLowerCase()
+  if (extension === "gif") return "image/gif"
+  if (["jpg", "jpeg"].includes(extension ?? "")) return "image/jpeg"
+  if (extension === "png") return "image/png"
+  if (extension === "webp") return "image/webp"
+  if (extension === "avif") return "image/avif"
+  if (extension === "svg") return "image/svg+xml"
+  if (extension === "mp4" || extension === "m4v") return "video/mp4"
+  if (extension === "webm") return "video/webm"
+  if (extension === "mov") return "video/quicktime"
+  if (extension === "ogv" || extension === "ogg") return "video/ogg"
+  return ""
+}
+
 const backgrounds = [
   { id: "aurora", name: "Neon Aurora", value: "radial-gradient(ellipse at 15% 20%, rgba(124,58,237,.24), transparent 48%), radial-gradient(ellipse at 85% 75%, rgba(34,211,238,.18), transparent 46%), #090B14" },
   { id: "grid", name: "Cyber Grid", value: "linear-gradient(rgba(34,211,238,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,.07) 1px, transparent 1px), #090B14" },
@@ -59,7 +75,7 @@ export const BrandingSettings: Component = () => {
     if (!file) return
     setError("")
     if (kind === "logo") {
-      if (!file.type.startsWith("image/")) {
+      if (!detectedMediaType(file).startsWith("image/")) {
         setError("Choose an image file for your logo.")
         return
       }
@@ -78,7 +94,7 @@ export const BrandingSettings: Component = () => {
       return
     }
 
-    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+    const mediaType = detectedMediaType(file)\n    if (!mediaType.startsWith("image/") && !mediaType.startsWith("video/")) {
       setError("Choose an image, animated GIF, or video file.")
       return
     }
@@ -87,7 +103,7 @@ export const BrandingSettings: Component = () => {
       return
     }
     try {
-      await saveBackgroundMedia(file)
+      await saveBackgroundMedia(file.type ? file : new Blob([file], { type: mediaType }))
       localStorage.setItem(BACKGROUND_KEY, "media")
       setBackground("media")
       applyBackground(null)
