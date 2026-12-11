@@ -12,7 +12,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024
 const MAX_BACKGROUND_BYTES = 100 * 1024 * 1024
 
 function detectedMediaType(file: File): string {
-  if (file.type) return file.type
+  // Some browsers and file providers report a generic MIME type even for known extensions.
   const extension = file.name.split(".").pop()?.toLowerCase()
   if (extension === "gif") return "image/gif"
   if (["jpg", "jpeg"].includes(extension ?? "")) return "image/jpeg"
@@ -24,7 +24,7 @@ function detectedMediaType(file: File): string {
   if (extension === "webm") return "video/webm"
   if (extension === "mov") return "video/quicktime"
   if (extension === "ogv" || extension === "ogg") return "video/ogg"
-  return ""
+  return file.type && file.type !== "application/octet-stream" ? file.type : ""
 }
 
 const backgrounds = [
