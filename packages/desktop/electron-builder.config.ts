@@ -209,7 +209,7 @@ const getBase = (appId: string): Configuration => {
       target: ["dmg", "zip"],
     },
     protocols: {
-      name: "OpenCode",
+      name: "Wicked Code",
       schemes: ["opencode"],
     },
     win: {
