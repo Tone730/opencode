@@ -93,6 +93,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
           server.api.shell.get({ id, location: location() }),
           server.api.shell.output({ id, location: location(), cursor, limit: 24_000 }),
         ])
+        if (jobs()[model]?.status === "cancelled") break
         cursor = page.data.cursor
         const output = page.data.output
         update(model, { id, status: state.data.status === "running" ? "running" : state.data.exit === 0 ? "done" : "error", output: (jobs()[model]?.output ?? "") + output || "Downloading model…" })
@@ -114,10 +115,11 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const cancel = async (model: string) => {
     const job = jobs()[model]
     if (!job?.id) return
+    update(model, { ...job, status: "cancelled", output: job.output + "\nDownload cancelled." })
     try {
       await server.api.shell.remove({ id: job.id, location: location() })
-      update(model, { ...job, status: "cancelled", output: job.output + "\nDownload cancelled." })
     } catch (error) {
+      update(model, { ...job, status: "running" })
       showToast({ title: "Could not cancel download", description: error instanceof Error ? error.message : String(error) })
     }
   }
