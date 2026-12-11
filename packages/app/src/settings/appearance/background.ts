@@ -47,6 +47,7 @@ export async function loadBackgroundMedia(): Promise<Blob | null> {
 }
 
 export async function clearBackgroundMedia(): Promise<void> {
+  if (typeof indexedDB === "undefined") return
   const db = await openDatabase()
   try {
     await new Promise<void>((resolve, reject) => {
