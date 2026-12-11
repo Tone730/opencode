@@ -291,7 +291,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const escapedRepo = repo.replace(/'/g, "''")
       const escapedFile = filename.replace(/'/g, "''")
       const args = filename ? `-RepoId '${escapedRepo}' -Filename '${escapedFile}'` : `-RepoId '${escapedRepo}'`
-      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/dea35bd60b234d87aad3a9133da78819a82a9a16/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) ${args}`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/64a2bd1e94030d982644e99bd4e571101891653c/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) ${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
@@ -329,6 +329,18 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const message = error instanceof Error ? error.message : String(error)
       setGgufDownload({ status: "error", output: message })
       showToast({ title: "GGUF download failed", description: message })
+    }
+  }
+
+  const cancelGgufDownload = async () => {
+    const job = ggufDownload()
+    if (!job.id || job.status !== "running") return
+    try {
+      await server.api.shell.remove({ id: job.id, location: location() })
+      setGgufDownload({ status: "cancelled", output: job.output + "\nDownload cancelled. The partial file is retained and can be resumed." })
+      showToast({ title: "GGUF download cancelled", description: "The partial download was retained for resuming later." })
+    } catch (error) {
+      showToast({ title: "Could not cancel GGUF download", description: error instanceof Error ? error.message : String(error) })
     }
   }
 
@@ -503,6 +515,15 @@ export function LocalModelCatalog(props: { directory?: string }) {
             </Button>
             <span class="text-11-regular text-v2-text-text-muted">Saved under %LOCALAPPDATA%\\WickedCode\\models</span>
           </div>
+          <Show when={ggufDownload().status === "running" && ggufDownload().progress !== undefined}>
+            <div class="flex flex-col gap-1">
+              <div class="flex justify-between text-11-regular text-v2-text-text-muted"><span>Transfer progress</span><span>{ggufDownload().progress!.toFixed(1)}%</span></div>
+              <div class="h-2 overflow-hidden rounded-full bg-background-stronger"><div class="h-full rounded-full bg-text-interactive-base transition-all" style={{ width: `${ggufDownload().progress}%` }} /></div>
+            </div>
+          </Show>
+          <Show when={ggufDownload().status === "running"}>
+            <Button size="normal" variant="ghost-muted" onClick={() => void cancelGgufDownload()}><Icon name="x" />Cancel download</Button>
+          </Show>
           <Show when={ggufDownload().output}>
             <pre class="max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{ggufDownload().output}</pre>
           </Show>
