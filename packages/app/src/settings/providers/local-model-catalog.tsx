@@ -4,7 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { localInferenceDefaults, localInferencePresets, recommendLocalModels, resolveLocalInferencePreset } from "./local-model-profile"
+import { localInferenceDefaults, localInferencePresets, recommendLocalModels, recommendLocalServerSettings, resolveLocalInferencePreset } from "./local-model-profile"
 
 const groups = [
   {
@@ -531,6 +531,15 @@ export function LocalModelCatalog(props: { directory?: string }) {
           <div class="flex flex-col gap-2">
             <span class="text-11-semibold text-v2-text-text-base">Performance presets</span>
             <div class="flex flex-wrap gap-2">
+              <Button size="normal" variant="secondary" disabled={!serverModelPath().trim()} onClick={() => {
+                const recommendation = recommendLocalServerSettings(serverModelPath(), standaloneProfile)
+                setServerContext(String(recommendation.contextTokens))
+                setServerGpuLayers(String(recommendation.gpuLayers))
+                const size = recommendation.parameterBillions ? `${recommendation.parameterBillions}B model` : "Unrecognized model size"
+                showToast({ title: "Model settings applied", description: `${size}: ${recommendation.description}` })
+              }}>Auto-tune for selected model</Button>
+            </div>
+            <div class="flex flex-wrap gap-2">
               <For each={localInferencePresets}>
                 {(preset) => (
                   <Button size="normal" variant="secondary" onClick={() => {
@@ -542,7 +551,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
                 )}
               </For>
             </div>
-            <p class="text-11-regular text-v2-text-text-muted">Presets adjust context and GPU layer targets. Actual offload depends on model architecture, quantization, driver, and available memory.</p>
+            <p class="text-11-regular text-v2-text-text-muted">Auto-tune estimates model size from common GGUF filenames. GPU layer targets are starting points only; actual offload depends on architecture, quantization, driver, and free memory.</p>
           </div>
           <div class="grid grid-cols-3 gap-2">
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Port<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverPort()} onInput={(event) => setServerPort(event.currentTarget.value)} /></label>
