@@ -21,3 +21,9 @@ test("the constrained profile prefers 4B and 7B models and flags 14B as a poor f
   ])
   expect(models.find((model) => model.name === "Qwen 2.5 Coder 14B")?.fit).toBe("avoid")
 })
+
+test("Windows NVIDIA profiles also use the cross-vendor Vulkan runtime", () => {
+  const settings = localInferenceDefaults({ platform: "windows", gpuVendor: "nvidia", vramGB: 12, systemRamGB: 16 })
+  expect(settings.backend).toBe("llama.cpp Vulkan")
+  expect(settings.contextTokens).toBe(4096)
+})
