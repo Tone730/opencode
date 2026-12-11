@@ -10,49 +10,90 @@ export type LocalModelRecommendation = {
   name: string
   size: string
   fit: "best" | "possible" | "avoid"
+  family: "abliterated" | "coding" | "general"
   reason: string
   url: string
 }
 
 const recommendations: LocalModelRecommendation[] = [
   {
-    id: "huihui-ai/Huihui-Qwen3.5-4B-abliterated-GGUF",
-    name: "Huihui Qwen 3.5 4B Abliterated",
-    size: "Q4 GGUF · roughly 3 GB class",
+    id: "mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF",
+    name: "Huihui Qwen 3.5 2B Abliterated",
+    size: "GGUF · Q4 quantization · small download",
     fit: "best",
-    reason: "Small enough to leave room for context cache and Windows desktop memory; community fine-tune with reduced refusals.",
-    url: "https://huggingface.co/huihui-ai/Huihui-Qwen3.5-4B-abliterated-GGUF",
+    family: "abliterated",
+    reason: "Very light local assistant; reduced-refusal community fine-tune, but less capable than larger coding models.",
+    url: "https://huggingface.co/mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF",
+  },
+  {
+    id: "mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF",
+    name: "Huihui Qwen 3.5 4B Abliterated",
+    size: "GGUF · Q4 quantization · roughly 3 GB class",
+    fit: "best",
+    family: "abliterated",
+    reason: "Best starting point for a smaller, less refusal-prone general assistant on this memory budget.",
+    url: "https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF",
   },
   {
     id: "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
     name: "Qwen 2.5 Coder 7B",
-    size: "Q4 GGUF · roughly 5 GB class",
+    size: "GGUF · Q4 quantization · roughly 5 GB class",
     fit: "best",
-    reason: "Strong practical coding size for a 12 GB GPU; start with a 4K context and leave some VRAM for the display driver.",
+    family: "coding",
+    reason: "A practical coding-focused model size for 12 GB VRAM; start with 4K context and leave display-driver headroom.",
     url: "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
   },
   {
-    id: "huihui-ai/Huihui-Qwen3.5-9B-abliterated",
+    id: "mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF",
     name: "Huihui Qwen 3.5 9B Abliterated",
-    size: "Q4 GGUF required · roughly 6–7 GB class",
+    size: "GGUF · Q4 quantization · roughly 6–7 GB class",
     fit: "possible",
-    reason: "Can fit with a suitable quantization and conservative context, but memory headroom is tighter; prefer partial CPU offload if needed.",
-    url: "https://huggingface.co/huihui-ai/Huihui-Qwen3.5-9B-abliterated",
+    family: "abliterated",
+    reason: "More capable, less refusal-prone option. Use a short context and partial CPU offload if GPU memory is tight.",
+    url: "https://huggingface.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF",
+  },
+  {
+    id: "huihui-ai/Huihui-Qwen3.5-27B-abliterated",
+    name: "Huihui Qwen 3.5 27B Abliterated",
+    size: "27B · quantized GGUF required · large download",
+    fit: "avoid",
+    family: "abliterated",
+    reason: "Catalogued for larger workstations; not a sensible fit for 16 GB system RAM and 12 GB VRAM.",
+    url: "https://huggingface.co/huihui-ai/Huihui-Qwen3.5-27B-abliterated",
+  },
+  {
+    id: "mradermacher/Huihui-Qwen3.5-35B-A3B-abliterated-GGUF",
+    name: "Huihui Qwen 3.5 35B A3B Abliterated",
+    size: "35B MoE · quantized GGUF required · large download",
+    fit: "avoid",
+    family: "abliterated",
+    reason: "MoE active-parameter count does not remove the need to store model weights; use on a higher-memory machine.",
+    url: "https://huggingface.co/mradermacher/Huihui-Qwen3.5-35B-A3B-abliterated-GGUF",
+  },
+  {
+    id: "huihui-ai/Huihui-Qwen3.5-122B-A10B-abliterated-GGUF",
+    name: "Huihui Qwen 3.5 122B A10B Abliterated",
+    size: "122B MoE · very large GGUF",
+    fit: "avoid",
+    family: "abliterated",
+    reason: "Included for discovery only; far beyond this machine's practical memory capacity.",
+    url: "https://huggingface.co/huihui-ai/Huihui-Qwen3.5-122B-A10B-abliterated-GGUF",
   },
   {
     id: "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
     name: "Qwen 2.5 Coder 14B",
-    size: "Q4 GGUF · roughly 9–10 GB class",
+    size: "GGUF · Q4 quantization · roughly 9–10 GB class",
     fit: "avoid",
-    reason: "Not a good default for 12 GB VRAM plus 16 GB system RAM once context cache, Windows, and the desktop are accounted for.",
+    family: "coding",
+    reason: "Not a good default for 12 GB VRAM plus 16 GB system RAM after context cache and Windows overhead.",
     url: "https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
   },
 ]
 
 export function recommendLocalModels(profile: LocalModelProfile): LocalModelRecommendation[] {
-  const constrained = profile.systemRamGB <= 16 || profile.vramGB <= 12
   return recommendations.map((item) => {
-    if (!constrained) return item
+    const tightMemory = profile.systemRamGB <= 16 || profile.vramGB <= 12
+    if (!tightMemory) return item
     if (item.fit === "best") return item
     if (item.fit === "possible" && profile.vramGB >= 10 && profile.systemRamGB >= 16) return item
     return { ...item, fit: "avoid" }
@@ -62,7 +103,12 @@ export function recommendLocalModels(profile: LocalModelProfile): LocalModelReco
 export function localInferenceDefaults(profile: LocalModelProfile) {
   const lowMemory = profile.systemRamGB <= 16
   return {
-    backend: profile.platform === "windows" && profile.gpuVendor === "nvidia" ? "llama.cpp CUDA (driver-compatible) / Vulkan fallback" : profile.platform === "windows" && profile.gpuVendor === "amd" ? "llama.cpp Vulkan" : "llama.cpp",
+    backend:
+      profile.platform === "windows" && profile.gpuVendor === "nvidia"
+        ? "llama.cpp CUDA (driver-compatible) / Vulkan fallback"
+        : profile.platform === "windows" && profile.gpuVendor === "amd"
+          ? "llama.cpp Vulkan"
+          : "llama.cpp",
     format: "GGUF",
     quantization: "Q4_K_M",
     contextTokens: lowMemory ? 4096 : 8192,
@@ -76,6 +122,8 @@ export function localInferenceDefaults(profile: LocalModelProfile) {
       "Keep at least 2 GB of VRAM free for the display driver and desktop.",
       "Use Vulkan as the cross-vendor fallback on Windows; AMD Radeon uses Vulkan, while NVIDIA can use CUDA when its driver and matching runtime package are compatible.",
       "On Windows, prefer NVIDIA CUDA 13.5 with Windows driver 580.65.06+ or CUDA 12.4 with Windows driver 551.61+; fall back to Vulkan if a matching official runtime is unavailable.",
+      "Abliterated and Dolphin-style fine-tunes can reduce conversational refusals, but no model is guaranteed to have zero refusals.",
+      "Model behavior preferences do not disable Wicked Code's workspace permissions, shell approvals, or process isolation.",
     ],
   } as const
 }
