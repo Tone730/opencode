@@ -85,6 +85,8 @@ async function applyWickedBackground() {
 
   removeWickedBackgroundMedia()
   if (value === "media") {
+    document.body.style.backgroundImage = "none"
+    document.documentElement.style.backgroundImage = "none"
     try {
       const blob = await loadBackgroundMedia()
       if (revision !== wickedBackgroundRevision || !blob) return
