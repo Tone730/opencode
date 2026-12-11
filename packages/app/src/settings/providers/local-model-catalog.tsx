@@ -1,10 +1,10 @@
 import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
-import { createSignal, For, Show } from "solid-js"
+import { createEffect, createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { localInferenceDefaults, localInferencePresets, recommendLocalModels, recommendLocalServerSettings, resolveLocalInferencePreset } from "./local-model-profile"
+import { loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const groups = [
   {
@@ -93,6 +93,10 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [serverPort, setServerPort] = createSignal("12345")
   const [serverContext, setServerContext] = createSignal("4096")
   const [serverGpuLayers, setServerGpuLayers] = createSignal("99")
+  const [savedProfiles, setSavedProfiles] = createSignal(loadLocalInferenceProfiles())
+  const [profileName, setProfileName] = createSignal("")
+  const [selectedProfile, setSelectedProfile] = createSignal("")
+  createEffect(() => { persistLocalInferenceProfiles(savedProfiles()) })
   const [llamaServer, setLlamaServer] = createSignal<{ status: "idle" | "starting" | "running" | "stopping" | "stopped" | "error"; output: string }>({ status: "idle", output: "" })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
   const standaloneProfile = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
@@ -528,6 +532,41 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <p class="text-11-regular text-v2-text-text-muted">Runs llama-server on 127.0.0.1 only. Choose a GGUF file from the inventory above and start the local API.</p>
           </div>
           <input class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base" aria-label="GGUF model path" placeholder="%LOCALAPPDATA%\\WickedCode\\models\\repository\\model.gguf" value={serverModelPath()} onInput={(event) => setServerModelPath(event.currentTarget.value)} />
+          <div class="flex flex-col gap-2">
+            <span class="text-11-semibold text-v2-text-text-base">Saved configurations</span>
+            <div class="flex flex-wrap gap-2">
+              <input class="min-w-0 flex-1 rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base" aria-label="Profile name" placeholder="e.g. Qwen 7B daily" value={profileName()} onInput={(event) => setProfileName(event.currentTarget.value)} />
+              <Button size="normal" variant="secondary" disabled={!profileName().trim()} onClick={() => {
+                const next = { name: profileName().trim(), modelPath: serverModelPath(), port: serverPort(), context: serverContext(), gpuLayers: serverGpuLayers() }
+                setSavedProfiles((current) => upsertLocalInferenceProfile(current, next))
+                setSelectedProfile(next.name)
+                showToast({ variant: "success", title: "Inference profile saved", description: "This profile is stored in this browser on this device." })
+              }}><Icon name="save" />Save profile</Button>
+            </div>
+            <Show when={savedProfiles().length > 0}>
+              <div class="flex flex-wrap gap-2">
+                <select class="min-w-0 flex-1 rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base" aria-label="Saved inference profiles" value={selectedProfile()} onChange={(event) => setSelectedProfile(event.currentTarget.value)}>
+                  <option value="">Choose a saved profile</option>
+                  <For each={savedProfiles()}>{(profile) => <option value={profile.name}>{profile.name}</option>}</For>
+                </select>
+                <Button size="normal" variant="secondary" disabled={!savedProfiles().some((item) => item.name === selectedProfile())} onClick={() => {
+                  const profile = savedProfiles().find((item) => item.name === selectedProfile())
+                  if (!profile) return
+                  setServerModelPath(profile.modelPath)
+                  setServerPort(profile.port)
+                  setServerContext(profile.context)
+                  setServerGpuLayers(profile.gpuLayers)
+                  showToast({ variant: "success", title: "Inference profile loaded", description: profile.name })
+                }}><Icon name="check" />Load</Button>
+                <Button size="normal" variant="ghost-muted" disabled={!selectedProfile()} onClick={() => {
+                  setSavedProfiles((current) => removeLocalInferenceProfile(current, selectedProfile()))
+                  setSelectedProfile("")
+                  showToast({ title: "Inference profile deleted" })
+                }}><Icon name="trash-2" />Delete</Button>
+              </div>
+            </Show>
+            <p class="text-11-regular text-v2-text-text-muted">Saved locally in this browser. Profiles are not synced to other devices or exported automatically.</p>
+          </div>
           <div class="flex flex-col gap-2">
             <span class="text-11-semibold text-v2-text-text-base">Performance presets</span>
             <div class="flex flex-wrap gap-2">
