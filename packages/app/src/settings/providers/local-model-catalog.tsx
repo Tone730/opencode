@@ -101,7 +101,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
         setInventoryOutput(output || "Waiting for Ollama…")
         if (state.data.status !== "running") {
           if (state.data.exit !== 0) throw new Error(output || "ollama list failed. Check that Ollama is installed and running.")
-          const rows = output.split(/\\r?\\n/).slice(1).map((line) => line.trim().split(/\\s{2,}/)[0]).filter(Boolean)
+          const rows = output.split(/\r?\n/).slice(1).map((line) => line.trim().split(/\s{2,}/)[0]).filter(Boolean)
           setInstalled(rows)
           setInventory("ready")
           setInventoryOutput(rows.length ? `Found ${rows.length} installed model(s).` : "Ollama is available, but no models are installed yet.")
