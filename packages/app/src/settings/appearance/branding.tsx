@@ -1,11 +1,13 @@
 import { Component, For, onMount, createSignal } from "solid-js"
 import { SettingsRow } from "@/settings/row"
 import { SettingsList } from "@/settings/list"
+import { clearBackgroundMedia, saveBackgroundMedia } from "./background"
 
 const LOGO_KEY = "wicked-code.custom-logo"
 const BACKGROUND_KEY = "wicked-code.custom-background"
 const CHANGE_EVENT = "wicked-code-branding-change"
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024
+const MAX_BACKGROUND_BYTES = 100 * 1024 * 1024
 
 const backgrounds = [
   { id: "aurora", name: "Neon Aurora", value: "radial-gradient(ellipse at 15% 20%, rgba(124,58,237,.24), transparent 48%), radial-gradient(ellipse at 85% 75%, rgba(34,211,238,.18), transparent 46%), #090B14" },
@@ -56,32 +58,48 @@ export const BrandingSettings: Component = () => {
   const upload = async (kind: "logo" | "background", file?: File) => {
     if (!file) return
     setError("")
-    if (!file.type.startsWith("image/")) {
-      setError("Choose an image file.")
+    if (kind === "logo") {
+      if (!file.type.startsWith("image/")) {
+        setError("Choose an image file for your logo.")
+        return
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        setError("Choose a logo smaller than 2 MB.")
+        return
+      }
+      try {
+        const data = await readImage(file)
+        localStorage.setItem(LOGO_KEY, data)
+        setLogo(data)
+        window.dispatchEvent(new Event(CHANGE_EVENT))
+      } catch {
+        setError("The logo could not be saved. Try a smaller image.")
+      }
       return
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setError("Choose an image smaller than 2 MB.")
+
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+      setError("Choose an image, animated GIF, or video file.")
+      return
+    }
+    if (file.size > MAX_BACKGROUND_BYTES) {
+      setError("Choose background media smaller than 100 MB.")
       return
     }
     try {
-      const data = await readImage(file)
-      if (kind === "logo") {
-        localStorage.setItem(LOGO_KEY, data)
-        setLogo(data)
-      } else {
-        localStorage.setItem(BACKGROUND_KEY, data)
-        setBackground(data)
-        applyBackground(data)
-      }
+      await saveBackgroundMedia(file)
+      localStorage.setItem(BACKGROUND_KEY, "media")
+      setBackground("media")
+      applyBackground(null)
       window.dispatchEvent(new Event(CHANGE_EVENT))
     } catch {
-      setError("The image could not be saved. Try a smaller file.")
+      setError("The background media could not be saved. Check available browser storage.")
     }
   }
 
   const chooseBackground = (value: string) => {
     try {
+      void clearBackgroundMedia().catch(() => {})
       localStorage.setItem(BACKGROUND_KEY, value)
       setBackground(value)
       applyBackground(value)
@@ -100,6 +118,7 @@ export const BrandingSettings: Component = () => {
 
   const clearBackground = () => {
     localStorage.removeItem(BACKGROUND_KEY)
+    void clearBackgroundMedia().catch(() => {})
     setBackground("")
     applyBackground(null)
     window.dispatchEvent(new Event(CHANGE_EVENT))
@@ -119,7 +138,7 @@ export const BrandingSettings: Component = () => {
             {logo() && <button type="button" class="text-12-medium text-v2-text-text-muted hover:text-v2-text-text-base" onClick={clearLogo}>Reset</button>}
           </div>
         </SettingsRow>
-        <SettingsRow title="App background" description="Choose a built-in background or upload your own.">
+        <SettingsRow title="App background" description="Choose a built-in background, animated GIF, image, or video.">
           <div class="flex max-w-[320px] flex-wrap items-center justify-end gap-2">
             <For each={backgrounds}>
               {(item) => (
@@ -143,7 +162,7 @@ export const BrandingSettings: Component = () => {
         </SettingsRow>
       </SettingsList>
       {error() && <p role="alert" class="mt-2 text-12-regular text-v2-text-text-muted">{error()}</p>}
-      <p class="mt-2 text-11-regular text-v2-text-text-muted">Images are saved locally in this browser and are limited to 2 MB each.</p>
+      <p class="mt-2 text-11-regular text-v2-text-text-muted">Logos are limited to 2 MB. Background images, animated GIFs, and videos are saved in browser storage (up to 100 MB). Supported playback depends on the browser and video codec.</p>
     </div>
   )
 }
