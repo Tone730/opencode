@@ -4,7 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const groups = [
   {
@@ -105,6 +105,10 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const standaloneDefaults = localInferenceDefaults(standaloneProfile)
   const standaloneModels = recommendLocalModels(standaloneProfile)
   const update = (id: string, job: InstallJob) => setJobs((current) => ({ ...current, [id]: job }))
+  const selectedVariantAssessment = () => {
+    const selected = ggufVariants().find((variant) => variant.filename === ggufFilename())
+    return selected ? assessLocalModelVariant(selected.sizeBytes, standaloneProfile) : undefined
+  }
 
   const installStandaloneRuntime = async () => {
     if (runtimeInstall().status === "starting" || runtimeInstall().status === "running") return
@@ -574,6 +578,16 @@ export function LocalModelCatalog(props: { directory?: string }) {
               <select class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-12-regular text-v2-text-text-base" aria-label="Choose GGUF quantization variant" value={ggufFilename()} onChange={(event) => setGgufFilename(event.currentTarget.value)}>
                 <For each={ggufVariants()}>{(variant) => <option value={variant.filename}>{variant.recommended ? "Recommended · " : ""}{variant.quantization} · {variant.sizeBytes ? `${(variant.sizeBytes / 1024 / 1024 / 1024).toFixed(2)} GB` : "size unavailable"} · {variant.filename}</option>}</For>
               </select>
+              <Show when={selectedVariantAssessment()}>{(assessment) => (
+                <div class="flex flex-col gap-1 rounded-md bg-background-stronger p-2">
+                  <div class="flex items-center gap-2">
+                    <Badge>{assessment().status === "gpu-fit" ? "Likely GPU fit" : assessment().status === "cpu-offload" ? "CPU offload likely" : assessment().status === "not-recommended" ? "Too large for this profile" : "Memory unknown"}</Badge>
+                    <span class="text-11-regular text-v2-text-text-muted">{assessment().estimatedRuntimeGB ? `~${assessment().estimatedRuntimeGB.toFixed(1)} GB estimated runtime memory` : "No file size metadata"}</span>
+                  </div>
+                  <p class="text-11-regular text-v2-text-text-muted">{assessment().description}</p>
+                  <p class="text-11-regular text-v2-text-text-muted">Budget after desktop headroom: {assessment().availableVramGB.toFixed(1)} GB VRAM + {assessment().availableSystemRamGB.toFixed(1)} GB system RAM. Estimates are conservative guidance, not a load guarantee.</p>
+                </div>
+              )}</Show>
               <p class="text-11-regular text-v2-text-text-muted">Q4_K_M is preferred for this 12 GB VRAM / 16 GB RAM target when available. File size is a download estimate, not a guarantee of runtime memory use.</p>
             </div>
           </Show>
