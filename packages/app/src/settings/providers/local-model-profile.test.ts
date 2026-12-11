@@ -5,7 +5,7 @@ const windowsAmd = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRa
 
 test("Windows AMD 12 GB / 16 GB defaults to Vulkan GGUF with conservative context", () => {
   const settings = localInferenceDefaults(windowsAmd)
-  expect(settings.backend).toBe("llama.cpp CUDA (driver-compatible) / Vulkan fallback")
+  expect(settings.backend).toBe("llama.cpp Vulkan")
   expect(settings.format).toBe("GGUF")
   expect(settings.quantization).toBe("Q4_K_M")
   expect(settings.contextTokens).toBe(4096)
@@ -24,6 +24,6 @@ test("the constrained profile prefers 4B and 7B models and flags 14B as a poor f
 
 test("Windows NVIDIA profiles prefer CUDA with a Vulkan fallback", () => {
   const settings = localInferenceDefaults({ platform: "windows", gpuVendor: "nvidia", vramGB: 12, systemRamGB: 16 })
-  expect(settings.backend).toBe("llama.cpp Vulkan")
+  expect(settings.backend).toBe("llama.cpp CUDA (driver-compatible) / Vulkan fallback")
   expect(settings.contextTokens).toBe(4096)
 })
