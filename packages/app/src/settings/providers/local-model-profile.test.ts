@@ -16,6 +16,7 @@ test("Windows AMD 12 GB / 16 GB defaults to Vulkan GGUF with conservative contex
 test("the constrained profile recommends compact abliterated and coding models and flags larger models", () => {
   const models = recommendLocalModels(windowsAmd)
   expect(models.filter((model) => model.fit === "best").map((model) => model.name)).toEqual([
+    "Dolphin 3.0 Qwen 2.5 3B",
     "Huihui Qwen 3.5 2B Abliterated",
     "Huihui Qwen 3.5 4B Abliterated",
     "Qwen 2.5 Coder 7B",
