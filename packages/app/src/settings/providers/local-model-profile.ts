@@ -248,3 +248,63 @@ export function recommendLocalServerSettings(modelPath: string, profile: LocalMo
   }
 }
 
+export type SavedLocalInferenceProfile = {
+  name: string
+  modelPath: string
+  port: string
+  context: string
+  gpuLayers: string
+}
+
+export const localInferenceProfilesStorageKey = "wicked-code.local-inference-profiles.v1"
+
+export function upsertLocalInferenceProfile(
+  profiles: SavedLocalInferenceProfile[],
+  next: SavedLocalInferenceProfile,
+): SavedLocalInferenceProfile[] {
+  const name = next.name.trim()
+  if (!name) return profiles
+  const normalized = { ...next, name }
+  const index = profiles.findIndex((item) => item.name.toLowerCase() === name.toLowerCase())
+  if (index < 0) return [...profiles, normalized]
+  return profiles.map((item, current) => current === index ? normalized : item)
+}
+
+export function removeLocalInferenceProfile(
+  profiles: SavedLocalInferenceProfile[],
+  name: string,
+): SavedLocalInferenceProfile[] {
+  return profiles.filter((item) => item.name.toLowerCase() !== name.toLowerCase())
+}
+
+export function loadLocalInferenceProfiles(): SavedLocalInferenceProfile[] {
+  if (typeof window === "undefined") return []
+  try {
+    const raw = window.localStorage.getItem(localInferenceProfilesStorageKey)
+    if (!raw) return []
+    const value: unknown = JSON.parse(raw)
+    if (!Array.isArray(value)) return []
+    return value.filter((item): item is SavedLocalInferenceProfile =>
+      !!item &&
+      typeof item === "object" &&
+      typeof item.name === "string" &&
+      typeof item.modelPath === "string" &&
+      typeof item.port === "string" &&
+      typeof item.context === "string" &&
+      typeof item.gpuLayers === "string",
+    )
+  } catch {
+    return []
+  }
+}
+
+export function persistLocalInferenceProfiles(profiles: SavedLocalInferenceProfile[]) {
+  if (typeof window === "undefined") return false
+  try {
+    window.localStorage.setItem(localInferenceProfilesStorageKey, JSON.stringify(profiles))
+    return true
+  } catch {
+    return false
+  }
+}
+
