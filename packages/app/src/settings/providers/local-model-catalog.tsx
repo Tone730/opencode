@@ -76,6 +76,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [inventory, setInventory] = createSignal<"idle" | "loading" | "ready" | "error">("idle")
   const [inventoryOutput, setInventoryOutput] = createSignal("")
   const [runtimeInstall, setRuntimeInstall] = createSignal<{ status: "idle" | "starting" | "running" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
+  const [ggufRepo, setGgufRepo] = createSignal("")
+  const [ggufFilename, setGgufFilename] = createSignal("")
+  const [ggufDownload, setGgufDownload] = createSignal<{ status: "idle" | "starting" | "running" | "done" | "error"; output: string }>({ status: "idle", output: "" })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
   const standaloneProfile = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
   const standaloneDefaults = localInferenceDefaults(standaloneProfile)
@@ -118,6 +121,59 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const message = error instanceof Error ? error.message : String(error)
       setRuntimeInstall({ status: "error", output: message })
       showToast({ title: "Standalone runtime installation failed", description: message })
+    }
+  }
+
+  const downloadGguf = async () => {
+    const repo = ggufRepo().trim()
+    const filename = ggufFilename().trim()
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(repo)) {
+      showToast({ title: "Invalid Hugging Face repository", description: "Enter a repository as owner/model-name." })
+      return
+    }
+    if (filename && (!filename.toLowerCase().endsWith(".gguf") || /['"\r\n;$|&<>]/.test(filename) || filename.split("/").some((part) => !part || part === "." || part === ".."))) {
+      showToast({ title: "Invalid GGUF filename", description: "Enter an exact .gguf filename from the repository, or leave it blank for automatic Q4_K_M selection." })
+      return
+    }
+    if (ggufDownload().status === "starting" || ggufDownload().status === "running") return
+    setGgufDownload({ status: "starting", output: "Querying Hugging Face model files…" })
+    try {
+      const escapedRepo = repo.replace(/'/g, "''")
+      const escapedFile = filename.replace(/'/g, "''")
+      const args = filename ? `-RepoId '${escapedRepo}' -Filename '${escapedFile}'` : `-RepoId '${escapedRepo}'`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/a8cf8665f33b0dad348891b9bde3f644a09ae477/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) ${args}`
+      const created = await server.api.shell.create({
+        command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "${command.replace(/"/g, '\\"')}"`,
+        cwd: props.directory,
+        location: location(),
+        timeout: 6 * 60 * 60 * 1000,
+        metadata: { purpose: "wicked-code-huggingface-gguf-download", repo },
+      })
+      const id = created.data.id
+      setGgufDownload({ status: "running", output: "Connected to Hugging Face. Downloading model…" })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 21_600; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id, location: location() }),
+          server.api.shell.output({ id, location: location(), cursor, limit: 24_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        setGgufDownload({ status: "running", output: output || "Downloading GGUF model…" })
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || `GGUF download exited with code ${state.data.exit ?? "unknown"}.`)
+          setGgufDownload({ status: "done", output: output || "GGUF model downloaded and verified." })
+          showToast({ variant: "success", title: "GGUF model downloaded", description: "Model saved in %LOCALAPPDATA%\\WickedCode\\models." })
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+      }
+      throw new Error("Timed out waiting for the GGUF download. Its partial file can be resumed by starting the same download again.")
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setGgufDownload({ status: "error", output: message })
+      showToast({ title: "GGUF download failed", description: message })
     }
   }
 
@@ -265,6 +321,36 @@ export function LocalModelCatalog(props: { directory?: string }) {
               </div>
             )}
           </For>
+        </div>
+        <div class="rounded-md border border-border-base p-3 flex flex-col gap-2">
+          <div class="flex flex-col gap-1">
+            <h4 class="text-13-semibold text-v2-text-text-base">Download GGUF directly from Hugging Face</h4>
+            <p class="text-11-regular text-v2-text-text-muted">Public repositories work without an API key. Leave the filename blank to select Q4_K_M automatically (or the smallest available Q4 file). Gated repositories can use an HF_TOKEN environment variable on the machine running Wicked Code.</p>
+          </div>
+          <input
+            class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base"
+            aria-label="Hugging Face repository"
+            placeholder="owner/model-repository"
+            value={ggufRepo()}
+            onInput={(event) => setGgufRepo(event.currentTarget.value)}
+          />
+          <input
+            class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base"
+            aria-label="GGUF filename"
+            placeholder="Optional exact filename.gguf"
+            value={ggufFilename()}
+            onInput={(event) => setGgufFilename(event.currentTarget.value)}
+          />
+          <div class="flex items-center gap-2">
+            <Button size="normal" variant="primary" disabled={!ggufRepo().trim() || ggufDownload().status === "starting" || ggufDownload().status === "running"} onClick={() => void downloadGguf()}>
+              <Icon name="download" />
+              {ggufDownload().status === "starting" || ggufDownload().status === "running" ? "Downloading…" : "Download GGUF"}
+            </Button>
+            <span class="text-11-regular text-v2-text-text-muted">Saved under %LOCALAPPDATA%\\WickedCode\\models</span>
+          </div>
+          <Show when={ggufDownload().output}>
+            <pre class="max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{ggufDownload().output}</pre>
+          </Show>
         </div>
         <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={standaloneDefaults.notes}>{(note) => <li>{note}</li>}</For></ul>
         <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, quantization, and context determine what fits. These links open model cards; direct model downloading and inference-server controls are still being built. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
