@@ -38,8 +38,9 @@ $state = Get-ServerState
 
 if ($Action -eq "Status") {
   if ($state -and $state.pid) {
-    $process = Get-Process -Id ([int]$state.pid) -ErrorAction SilentlyContinue
-    if ($process -and (Test-ServerHealth -CheckPort ([int]$state.port))) {
+    $process = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
+    $ownsRuntime = $process -and $process.ExecutablePath -and ([IO.Path]::GetFullPath($process.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))
+    if ($ownsRuntime -and (Test-ServerHealth -CheckPort ([int]$state.port))) {
       Write-Output "RUNNING|$($state.model)|$($state.port)|$($state.pid)"
       exit 0
     }
