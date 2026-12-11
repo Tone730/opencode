@@ -4,6 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
+import { localInferenceDefaults, recommendLocalModels } from "./local-model-profile"
 
 const groups = [
   {
@@ -75,6 +76,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [inventory, setInventory] = createSignal<"idle" | "loading" | "ready" | "error">("idle")
   const [inventoryOutput, setInventoryOutput] = createSignal("")
   const location = () => (props.directory ? { directory: props.directory } : undefined)
+  const standaloneProfile = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
+  const standaloneDefaults = localInferenceDefaults(standaloneProfile)
+  const standaloneModels = recommendLocalModels(standaloneProfile)
   const update = (id: string, job: InstallJob) => setJobs((current) => ({ ...current, [id]: job }))
 
   const refreshInventory = async () => {
@@ -183,6 +187,38 @@ export function LocalModelCatalog(props: { directory?: string }) {
       <p class="settings-provider-description">
         Install models directly from Wicked Code. Downloads run through the local server shell, show live Ollama output, and can be cancelled. Ollama must already be installed and running on the machine that hosts Wicked Code.
       </p>
+      <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-col gap-1">
+            <h4 class="text-13-semibold text-v2-text-text-base">Standalone inference · Windows + AMD</h4>
+            <p class="text-11-regular text-v2-text-text-muted">Tuned starter profile for 12 GB VRAM and 16 GB system RAM. This path does not require Ollama.</p>
+          </div>
+          <Badge>Recommended</Badge>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="rounded-md bg-background-stronger p-2"><span class="text-11-regular text-v2-text-text-muted">Runtime</span><p class="text-12-semibold text-v2-text-text-base">{standaloneDefaults.backend}</p></div>
+          <div class="rounded-md bg-background-stronger p-2"><span class="text-11-regular text-v2-text-text-muted">Model format</span><p class="text-12-semibold text-v2-text-text-base">{standaloneDefaults.format} · {standaloneDefaults.quantization}</p></div>
+          <div class="rounded-md bg-background-stronger p-2"><span class="text-11-regular text-v2-text-text-muted">Initial context</span><p class="text-12-semibold text-v2-text-text-base">{standaloneDefaults.contextTokens.toLocaleString()} tokens</p></div>
+          <div class="rounded-md bg-background-stronger p-2"><span class="text-11-regular text-v2-text-text-muted">Memory headroom</span><p class="text-12-semibold text-v2-text-text-base">{standaloneDefaults.reserveVramGB} GB VRAM · {standaloneDefaults.reserveSystemRamGB} GB RAM</p></div>
+        </div>
+        <div class="flex flex-col gap-2">
+          <span class="text-11-semibold text-v2-text-text-base">Model picks for this hardware</span>
+          <For each={standaloneModels}>
+            {(model) => (
+              <div class="flex items-start justify-between gap-3 rounded-md border border-border-base p-2">
+                <div class="min-w-0 flex flex-col gap-1">
+                  <div class="flex flex-wrap items-center gap-2"><span class="text-12-semibold text-v2-text-text-base">{model.name}</span><Badge>{model.fit === "best" ? "Good fit" : model.fit === "possible" ? "Tight fit" : "Avoid"}</Badge></div>
+                  <span class="text-11-regular text-v2-text-text-muted">{model.size}</span>
+                  <p class="text-11-regular text-v2-text-text-muted">{model.reason}</p>
+                  <a class="text-11-regular text-v2-text-text-muted underline" href={model.url} target="_blank" rel="noreferrer">Hugging Face model files</a>
+                </div>
+              </div>
+            )}
+          </For>
+        </div>
+        <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={standaloneDefaults.notes}>{(note) => <li>{note}</li>}</For></ul>
+        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, and model quantization determine what will fit. The standalone one-click runtime installer and server lifecycle are the next implementation layer; these links currently open model repositories.</p>
+      </div>
       <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
           <div class="flex flex-col gap-1">
