@@ -97,9 +97,9 @@ export const BrandingSettings: Component = () => {
     }
   }
 
-  const chooseBackground = (value: string) => {
+  const chooseBackground = async (value: string) => {
     try {
-      void clearBackgroundMedia().catch(() => {})
+      await clearBackgroundMedia()
       localStorage.setItem(BACKGROUND_KEY, value)
       setBackground(value)
       applyBackground(value)
@@ -116,9 +116,9 @@ export const BrandingSettings: Component = () => {
     window.dispatchEvent(new Event(CHANGE_EVENT))
   }
 
-  const clearBackground = () => {
+  const clearBackground = async () => {
     localStorage.removeItem(BACKGROUND_KEY)
-    void clearBackgroundMedia().catch(() => {})
+    await clearBackgroundMedia().catch(() => {})
     setBackground("")
     applyBackground(null)
     window.dispatchEvent(new Event(CHANGE_EVENT))
