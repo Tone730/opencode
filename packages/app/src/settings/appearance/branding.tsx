@@ -236,9 +236,9 @@ export const BrandingSettings: Component = () => {
               Upload image / GIF / video
               <input class="sr-only" type="file" accept="image/*,video/*" onChange={(event) => { const input = event.currentTarget; void upload("background", input.files?.[0]).finally(() => { input.value = "" }) }} />
             </label>
-            <Show when={background() && background() !== "media"}>
+            <Show when={background()}>
               <span class="w-full text-right text-11-regular text-v2-text-text-muted" aria-live="polite">
-                Selected: {backgrounds.find((item) => item.value === background())?.name ?? "Custom background"}
+                Selected: {background() === "media" ? "Custom uploaded media" : backgrounds.find((item) => item.value === background())?.name ?? "Custom background"}
               </span>
             </Show>
             {background() === "media" && mediaPreview() && (
