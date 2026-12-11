@@ -312,7 +312,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
         cursor = page.data.cursor
         output += page.data.output
         if (ggufDownload().status === "cancelled") return
-        const progressMatches = [...output.matchAll(/(?:^|\\s)(\\d{1,3}(?:\\.\\d+)?)%/gm)]
+        const progressMatches = [...output.matchAll(/(?:^|\s)(\d{1,3}(?:\.\d+)?)%/gm)]
         const progress = progressMatches.length ? Math.min(100, Number(progressMatches[progressMatches.length - 1]![1])) : undefined
         setGgufDownload({ status: "running", id, progress, output: output || "Downloading GGUF model…" })
         if (state.data.status !== "running") {
