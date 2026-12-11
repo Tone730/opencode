@@ -610,7 +610,7 @@ export const SettingsProviders: Component<{
           </button>
         </div>
 
-        <LocalModelCatalog />
+        <LocalModelCatalog directory={props.directory} />
       </div>
     </>
   )
