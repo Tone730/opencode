@@ -56,9 +56,9 @@ if ($gpuVendor -eq "nvidia") {
     $driverText = (& $nvidiaSmi.Source --query-gpu=driver_version --format=csv,noheader 2>$null | Select-Object -First 1).Trim()
     try {
       $driver = [version]$driverText
-      if ($driver -ge [version]"580.0") {
+      if ($driver -ge [version]"580.65.06") {
         $cudaVersion = "13.5"
-      } elseif ($driver -ge [version]"525.0") {
+      } elseif ($driver -ge [version]"551.61") {
         $cudaVersion = "12.4"
       }
     } catch {
