@@ -198,6 +198,60 @@ export function resolveLocalInferencePreset(id: LocalInferencePreset["id"], prof
   return preset
 }
 
+
+export type LocalModelVariantAssessment = {
+  status: "gpu-fit" | "cpu-offload" | "not-recommended" | "unknown"
+  estimatedRuntimeGB?: number
+  availableVramGB: number
+  availableSystemRamGB: number
+  description: string
+}
+
+/**
+ * Roughly estimates inference memory from the GGUF file size. Runtime memory
+ * includes headroom for metadata and a modest KV cache; architecture, context,
+ * batch size, and backend can materially change the real requirement.
+ */
+export function assessLocalModelVariant(sizeBytes: number, profile: LocalModelProfile): LocalModelVariantAssessment {
+  const availableVramGB = Math.max(0, profile.vramGB - 2)
+  const availableSystemRamGB = Math.max(0, profile.systemRamGB - 4)
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+    return {
+      status: "unknown",
+      availableVramGB,
+      availableSystemRamGB,
+      description: "File size is unavailable; check the model card and monitor memory while loading.",
+    }
+  }
+  const fileGB = sizeBytes / (1024 ** 3)
+  const estimatedRuntimeGB = Math.ceil((fileGB * 1.15 + 0.75) * 10) / 10
+  if (estimatedRuntimeGB <= availableVramGB) {
+    return {
+      status: "gpu-fit",
+      estimatedRuntimeGB,
+      availableVramGB,
+      availableSystemRamGB,
+      description: `Estimated ${estimatedRuntimeGB.toFixed(1)} GB runtime memory; likely to fit in the ${availableVramGB.toFixed(1)} GB VRAM budget, subject to context and backend overhead.`,
+    }
+  }
+  if (estimatedRuntimeGB <= availableVramGB + availableSystemRamGB) {
+    return {
+      status: "cpu-offload",
+      estimatedRuntimeGB,
+      availableVramGB,
+      availableSystemRamGB,
+      description: `Estimated ${estimatedRuntimeGB.toFixed(1)} GB runtime memory exceeds the GPU budget. Partial CPU/RAM offload may work, but performance can be substantially slower.`,
+    }
+  }
+  return {
+    status: "not-recommended",
+    estimatedRuntimeGB,
+    availableVramGB,
+    availableSystemRamGB,
+    description: `Estimated ${estimatedRuntimeGB.toFixed(1)} GB runtime memory exceeds the combined ${(availableVramGB + availableSystemRamGB).toFixed(1)} GB working budget. Choose a smaller quantization or model.`,
+  }
+}
+
 export type LocalServerRecommendation = {
   parameterBillions?: number
   contextTokens: number
