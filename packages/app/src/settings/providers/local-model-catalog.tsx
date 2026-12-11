@@ -253,8 +253,11 @@ export function LocalModelCatalog(props: { directory?: string }) {
         if (state.data.status !== "running") {
           if (state.data.exit !== 0) throw new Error(output || "Could not scan the local model folder.")
           setGgufInventory({ status: "ready", output: output.trim() || "No downloaded GGUF models yet." })
-          const firstModel = output.split(/\r?\n/).map((line) => line.split("|")[0]?.trim()).find((path): path is string => !!path && path.toLowerCase().endsWith(".gguf"))
-          if (firstModel && !serverModelPath()) setServerModelPath(firstModel)
+          const modelPaths = output
+            .split(/\r?\n/)
+            .map((line) => line.split("|")[0]?.trim())
+            .filter((path): path is string => !!path && path.toLowerCase().endsWith(".gguf"))
+          if (modelPaths.length > 0 && !modelPaths.includes(serverModelPath())) setServerModelPath(modelPaths[0]!)
           return
         }
         await new Promise((resolve) => setTimeout(resolve, 500))
