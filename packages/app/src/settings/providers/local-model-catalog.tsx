@@ -87,7 +87,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     setRuntimeInstall({ status: "starting", output: "Preparing the official llama.cpp Vulkan runtime installer…" })
     try {
       const created = await server.api.shell.create({
-        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/7de8cfd34ffa730e983175c0f52202bd95fd81e9/script/install-llama-vulkan.ps1\').Content; & ([scriptblock]::Create($source))"',
+        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/73c2ffd3df39b7818662efe118d27b23dab4c79b/script/install-llama-vulkan.ps1\').Content; & ([scriptblock]::Create($source))"',
         cwd: props.directory,
         location: location(),
         timeout: 30 * 60 * 1000,
@@ -240,7 +240,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <Icon name="download" />
             {runtimeInstall().status === "ready" ? "Reinstall runtime" : runtimeInstall().status === "running" || runtimeInstall().status === "starting" ? "Installing runtime…" : "Install standalone runtime"}
           </Button>
-          <span class="text-11-regular text-v2-text-text-muted">Auto-selected llama.cpp · NVIDIA CUDA when compatible, AMD Vulkan · no Ollama required</span>
+          <span class="text-11-regular text-v2-text-text-muted">Auto-selected llama.cpp · NVIDIA CUDA when driver-compatible, AMD Vulkan · no Ollama required</span>
         </div>
         <Show when={runtimeInstall().output}>
           <pre class="max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{runtimeInstall().output}</pre>
