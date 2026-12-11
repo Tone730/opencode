@@ -45,3 +45,26 @@ test("local inference presets provide safe, balanced, and memory-capped quality 
   expect(resolveLocalInferencePreset("quality", windowsAmd).contextTokens).toBe(4096)
   expect(resolveLocalInferencePreset("quality", { platform: "linux", gpuVendor: "nvidia", vramGB: 24, systemRamGB: 64 }).contextTokens).toBe(8192)
 })
+
+test("model-aware server settings choose conservative offload for constrained hardware", async () => {
+  const { recommendLocalServerSettings } = await import("./local-model-profile")
+  expect(recommendLocalServerSettings("Qwen2.5-Coder-7B-Q4_K_M.gguf", windowsAmd)).toMatchObject({
+    parameterBillions: 7,
+    contextTokens: 4096,
+    gpuLayers: 99,
+  })
+  expect(recommendLocalServerSettings("Huihui-Qwen-9B-Q4_K_M.gguf", windowsAmd)).toMatchObject({
+    parameterBillions: 9,
+    contextTokens: 2048,
+    gpuLayers: 48,
+  })
+  expect(recommendLocalServerSettings("Coder-14B-Q4.gguf", windowsAmd)).toMatchObject({
+    parameterBillions: 14,
+    contextTokens: 2048,
+    gpuLayers: 24,
+  })
+  expect(recommendLocalServerSettings("Unknown-Model-Q4.gguf", windowsAmd)).toMatchObject({
+    contextTokens: 4096,
+    gpuLayers: 99,
+  })
+})
