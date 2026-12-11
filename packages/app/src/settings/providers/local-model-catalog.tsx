@@ -70,6 +70,7 @@ type InstallJob = { id?: string; status: "starting" | "running" | "done" | "erro
 export function LocalModelCatalog(props: { directory?: string }) {
   const server = useServerSDK()
   const [jobs, setJobs] = createSignal<Record<string, InstallJob>>({})
+  const [customModel, setCustomModel] = createSignal("")
   const location = () => (props.directory ? { directory: props.directory } : undefined)
   const update = (id: string, job: InstallJob) => setJobs((current) => ({ ...current, [id]: job }))
 
@@ -139,6 +140,55 @@ export function LocalModelCatalog(props: { directory?: string }) {
       <p class="settings-provider-description">
         Install models directly from Wicked Code. Downloads run through the local server shell, show live Ollama output, and can be cancelled. Ollama must already be installed and running on the machine that hosts Wicked Code.
       </p>
+      <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-2">
+        <div class="flex flex-col gap-1">
+          <h4 class="text-13-semibold text-v2-text-text-base">Install any Ollama model</h4>
+          <p class="text-11-regular text-v2-text-text-muted">
+            Enter a model tag from the Ollama library to install models that are not listed below. No cloud API key is required.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input
+            class="min-w-0 flex-1 rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base"
+            aria-label="Ollama model tag"
+            placeholder="e.g. qwen3-coder:latest"
+            value={customModel()}
+            onInput={(event) => setCustomModel(event.currentTarget.value)}
+          />
+          <Button
+            size="normal"
+            variant="primary"
+            disabled={!customModel().trim() || jobs()[customModel().trim()]?.status === "running" || jobs()[customModel().trim()]?.status === "starting"}
+            onClick={() => {
+              const model = customModel().trim()
+              if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(model)) {
+                showToast({ title: "Invalid model tag", description: "Use only letters, numbers, dots, underscores, colons, slashes, and hyphens." })
+                return
+              }
+              void install(model)
+            }}
+          >
+            <Icon name="download" />
+            Install model
+          </Button>
+        </div>
+        <Show when={jobs()[customModel().trim()]}>
+          {(job) => (
+            <div class="rounded-md border border-border-base p-2">
+              <div class="text-11-semibold text-v2-text-text-base">
+                {job().status === "done" ? "Installed" : job().status === "error" ? "Installation failed" : job().status === "cancelled" ? "Cancelled" : "Downloading"}
+              </div>
+              <pre class="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-words text-11-regular text-v2-text-text-muted">{job().output}</pre>
+              <Show when={job().status === "running" || job().status === "starting"}>
+                <Button size="normal" variant="ghost-muted" onClick={() => void cancel(customModel().trim())}>
+                  <Icon name="x" />
+                  Cancel download
+                </Button>
+              </Show>
+            </div>
+          )}
+        </Show>
+      </div>
       <For each={groups}>
         {(group) => (
           <div class="mt-4 flex flex-col gap-2">
