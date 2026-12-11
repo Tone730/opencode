@@ -124,9 +124,12 @@ export const BrandingSettings: Component = () => {
       return
     }
     try {
-      await saveBackgroundMedia(file.type ? file : new Blob([file], { type: mediaType }))
+      // Normalize generic or mismatched browser MIME types so the saved Blob
+      // retains the detected type when the background is loaded on startup.
+      const media = file.type === mediaType ? file : new Blob([file], { type: mediaType })
+      await saveBackgroundMedia(media)
       if (previewUrl) URL.revokeObjectURL(previewUrl)
-      previewUrl = URL.createObjectURL(file.type ? file : new Blob([file], { type: mediaType }))
+      previewUrl = URL.createObjectURL(media)
       setMediaPreview(previewUrl)
       setMediaPreviewType(mediaType)
       localStorage.setItem(BACKGROUND_KEY, "media")
