@@ -94,7 +94,8 @@ export const BrandingSettings: Component = () => {
       return
     }
 
-    const mediaType = detectedMediaType(file)\n    if (!mediaType.startsWith("image/") && !mediaType.startsWith("video/")) {
+    const mediaType = detectedMediaType(file)
+    if (!mediaType.startsWith("image/") && !mediaType.startsWith("video/")) {
       setError("Choose an image, animated GIF, or video file.")
       return
     }
