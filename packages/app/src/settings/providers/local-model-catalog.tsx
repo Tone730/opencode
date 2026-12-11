@@ -66,6 +66,15 @@ const groups = [
   },
 ] as const
 
+const encodePowerShellCommand = (command: string) => {
+  let binary = ""
+  for (let index = 0; index < command.length; index++) {
+    const code = command.charCodeAt(index)
+    binary += String.fromCharCode(code & 0xff, code >> 8)
+  }
+  return btoa(binary)
+}
+
 type InstallJob = { id?: string; status: "starting" | "running" | "done" | "error" | "cancelled"; output: string }
 
 export function LocalModelCatalog(props: { directory?: string }) {
@@ -130,7 +139,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     setGgufInventory({ status: "loading", output: "Scanning Wicked Code model storage…" })
     try {
       const command = "$root = Join-Path $env:LOCALAPPDATA 'WickedCode\\models'; if (Test-Path -LiteralPath $root) { Get-ChildItem -LiteralPath $root -Filter '*.gguf' -File -Recurse | ForEach-Object { '{0}|{1:N2} GB' -f $_.FullName, ($_.Length / 1GB) } } else { 'No downloaded GGUF models yet.' }"
-      const encodedCommand = btoa([...command].map((character) => character + "\\0").join(""))
+      const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
         cwd: props.directory,
