@@ -78,7 +78,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     update(model, { status: "starting", output: "Starting Ollama download…" })
     try {
       const created = await server.api.shell.create({
-        command: \`ollama pull \${model}\`,
+        command: `ollama pull ${model}`,
         cwd: props.directory,
         location: location(),
         timeout: 30 * 60 * 1000,
@@ -94,10 +94,10 @@ export function LocalModelCatalog(props: { directory?: string }) {
         ])
         cursor = page.data.cursor
         const output = page.data.output
-        update(model, { id, status: state.data.status === "running" ? "running" : state.data.exit === 0 ? "done" : "error", output: output || "Downloading model…" })
+        update(model, { id, status: state.data.status === "running" ? "running" : state.data.exit === 0 ? "done" : "error", output: (jobs()[model]?.output ?? "") + output || "Downloading model…" })
         if (state.data.status !== "running") {
-          if (state.data.exit === 0) showToast({ variant: "success", title: "Model installed", description: \`\${model} is ready in Ollama.\` })
-          else showToast({ title: "Model installation failed", description: output || \`ollama pull \${model} exited with code \${state.data.exit ?? "unknown"}.\` })
+          if (state.data.exit === 0) showToast({ variant: "success", title: "Model installed", description: `${model} is ready in Ollama.` })
+          else showToast({ title: "Model installation failed", description: output || `ollama pull ${model} exited with code ${state.data.exit ?? "unknown"}.` })
           break
         }
         await new Promise((resolve) => setTimeout(resolve, 900))
@@ -121,7 +121,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   }
 
   const copy = async (id: string) => {
-    const command = \`ollama pull \${id}\`
+    const command = `ollama pull ${id}`
     try {
       await navigator.clipboard.writeText(command)
       showToast({ variant: "success", title: "Ollama command copied", description: command })
