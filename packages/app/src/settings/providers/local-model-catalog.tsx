@@ -87,7 +87,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     setRuntimeInstall({ status: "starting", output: "Preparing the official llama.cpp Vulkan runtime installer…" })
     try {
       const created = await server.api.shell.create({
-        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "script/install-llama-vulkan.ps1"',
+        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/c5d15a7b59635a0384aebde395cb125c9db3968f/script/install-llama-vulkan.ps1\').Content; & ([scriptblock]::Create($source))"',
         cwd: props.directory,
         location: location(),
         timeout: 30 * 60 * 1000,
