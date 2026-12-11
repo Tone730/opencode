@@ -5,6 +5,51 @@ export type LocalModelProfile = {
   systemRamGB: number
 }
 
+
+export type LocalHardwareReport = {
+  profile: LocalModelProfile
+  gpuAdapters: { name: string; driverVersion: string }[]
+  vramSource: string
+  vramDetected: boolean
+}
+
+export function parseLocalHardwareReport(
+  output: string,
+  fallback: LocalModelProfile = { platform: "windows", gpuVendor: "unknown", vramGB: 0, systemRamGB: 0 },
+): LocalHardwareReport | undefined {
+  const line = output.split(/\\r?\\n/).find((item) => item.startsWith("HARDWARE_JSON:"))
+  if (!line) return undefined
+  try {
+    const value = JSON.parse(line.slice("HARDWARE_JSON:".length)) as {
+      platform?: string
+      gpuVendor?: string
+      vramGB?: number | null
+      vramSource?: string
+      systemRamGB?: number
+      gpuAdapters?: { name?: string; driverVersion?: string }[]
+    }
+    const platform = value.platform === "windows" || value.platform === "linux" || value.platform === "macos" ? value.platform : fallback.platform
+    const gpuVendor = value.gpuVendor === "amd" || value.gpuVendor === "nvidia" || value.gpuVendor === "intel" || value.gpuVendor === "apple" ? value.gpuVendor : "unknown"
+    const vramDetected = typeof value.vramGB === "number" && Number.isFinite(value.vramGB) && value.vramGB > 0
+    return {
+      profile: {
+        platform,
+        gpuVendor,
+        vramGB: vramDetected ? value.vramGB! : fallback.vramGB,
+        systemRamGB: typeof value.systemRamGB === "number" && Number.isFinite(value.systemRamGB) && value.systemRamGB > 0 ? value.systemRamGB : fallback.systemRamGB,
+      },
+      gpuAdapters: Array.isArray(value.gpuAdapters) ? value.gpuAdapters.map((adapter) => ({
+        name: typeof adapter.name === "string" ? adapter.name : "Unknown adapter",
+        driverVersion: typeof adapter.driverVersion === "string" ? adapter.driverVersion : "",
+      })) : [],
+      vramSource: typeof value.vramSource === "string" ? value.vramSource : "unavailable",
+      vramDetected,
+    }
+  } catch {
+    return undefined
+  }
+}
+
 export type LocalModelRecommendation = {
   id: string
   name: string
