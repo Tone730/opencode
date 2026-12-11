@@ -10,12 +10,30 @@ export type LocalModelRecommendation = {
   name: string
   size: string
   fit: "best" | "possible" | "avoid"
-  family: "abliterated" | "coding" | "general"
+  family: "abliterated" | "dolphin" | "coding" | "general"
   reason: string
   url: string
 }
 
 const recommendations: LocalModelRecommendation[] = [
+  {
+    id: "QuantFactory/Dolphin3.0-Qwen2.5-3b-GGUF",
+    name: "Dolphin 3.0 Qwen 2.5 3B",
+    size: "GGUF · Q4 quantization · compact",
+    fit: "best",
+    family: "dolphin",
+    reason: "Compact general, coding, and tool-use fine-tune known for a more permissive response style.",
+    url: "https://huggingface.co/QuantFactory/Dolphin3.0-Qwen2.5-3b-GGUF",
+  },
+  {
+    id: "bartowski/Dolphin3.0-Llama3.1-8B-GGUF",
+    name: "Dolphin 3.0 Llama 3.1 8B",
+    size: "GGUF · Q4_K_M · roughly 4.9 GB",
+    fit: "possible",
+    family: "dolphin",
+    reason: "More capable general-purpose permissive fine-tune; check the inherited Llama 3.1 license before redistribution.",
+    url: "https://huggingface.co/bartowski/Dolphin3.0-Llama3.1-8B-GGUF",
+  },
   {
     id: "mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF",
     name: "Huihui Qwen 3.5 2B Abliterated",
