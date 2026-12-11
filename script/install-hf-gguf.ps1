@@ -1,0 +1,100 @@
+param(
+  [Parameter(Mandatory = $true)]
+  [string]$RepoId,
+  [string]$Filename,
+  [string]$Revision = "main"
+)
+
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+if ($RepoId -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$') {
+  throw "Repository must use the owner/repository format."
+}
+if ([string]::IsNullOrWhiteSpace($Revision) -or $Revision -match '[\\/]\.\.|[\r\n]') {
+  throw "Invalid revision."
+}
+
+$root = Join-Path $env:LOCALAPPDATA "WickedCode\models"
+$repoFolder = ($RepoId -replace '/', '--') -replace '[^A-Za-z0-9._-]', '_'
+$destination = Join-Path $root $repoFolder
+New-Item -ItemType Directory -Force -Path $destination | Out-Null
+
+$headers = @{ "User-Agent" = "WickedCode-LocalModelManager/1.0" }
+$token = $env:HF_TOKEN
+if (-not [string]::IsNullOrWhiteSpace($token)) {
+  $headers["Authorization"] = "Bearer $token"
+}
+
+Write-Output "Reading Hugging Face model files for $RepoId ..."
+$apiUri = "https://huggingface.co/api/models/$RepoId?blobs=true"
+$model = Invoke-RestMethod -Uri $apiUri -Headers $headers -Method Get
+$files = @($model.siblings | Where-Object { $_.rfilename -like '*.gguf' -and $_.rfilename -notmatch '(^|[/_-])mmproj([_-]|\.|$)|projector' })
+
+if ([string]::IsNullOrWhiteSpace($Filename)) {
+  $preferred = @($files | Where-Object { $_.rfilename -match '(?i)Q4_K_M' } | Sort-Object { $_.rfilename.Length })
+  if ($preferred.Count -gt 0) {
+    $selected = $preferred[0]
+  } else {
+    $fallback = @($files | Where-Object { $_.rfilename -match '(?i)Q4' } | Sort-Object { $_.rfilename.Length })
+    if ($fallback.Count -eq 0) {
+      throw "No GGUF Q4 quantization found. Enter an exact GGUF filename from the repository."
+    }
+    $selected = $fallback[0]
+  }
+  $Filename = $selected.rfilename
+} else {
+  $selected = $files | Where-Object { $_.rfilename -ceq $Filename } | Select-Object -First 1
+  if (-not $selected) { throw "The selected GGUF file was not found in this repository (or is a projector file)." }
+}
+
+if ($Filename -match '(^|/)\.\.|[\\:]|^[\\/]') { throw "Unsafe model filename." }
+$target = Join-Path $destination $Filename
+$targetDirectory = Split-Path -Parent $target
+New-Item -ItemType Directory -Force -Path $targetDirectory | Out-Null
+if (Test-Path -LiteralPath $target) {
+  Write-Output "Already downloaded: $target"
+  exit 0
+}
+
+$partial = "$target.partial"
+$encodedRevision = [uri]::EscapeDataString($Revision)
+$encodedPath = (($Filename -split '/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
+$downloadUri = "https://huggingface.co/$RepoId/resolve/$encodedRevision/$encodedPath?download=true"
+Write-Output "Downloading $Filename"
+Write-Output "Destination: $target"
+Write-Output "A .partial file is retained if interrupted; rerun to resume."
+
+$curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+if (-not $curl) { throw "curl.exe is required (included with supported Windows versions)." }
+$curlArgs = @("--fail", "--location", "--show-error", "--retry", "8", "--retry-delay", "2", "--retry-all-errors", "--continue-at", "-", "--output", $partial, "--header", "User-Agent: WickedCode-LocalModelManager/1.0")
+if (-not [string]::IsNullOrWhiteSpace($token)) { $curlArgs += @("--header", "Authorization: Bearer $token") }
+$curlArgs += $downloadUri
+& $curl.Source @curlArgs
+if ($LASTEXITCODE -ne 0) { throw "Hugging Face download failed with curl exit code $LASTEXITCODE. The partial file was kept for resume." }
+
+$hash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($selected.lfs.oid -match '^sha256:([a-fA-F0-9]{64})$') {
+  $expected = $Matches[1].ToLowerInvariant()
+  if ($hash -ne $expected) {
+    Remove-Item -LiteralPath $partial -Force
+    throw "SHA256 verification failed; incomplete or altered download was removed."
+  }
+}
+Move-Item -LiteralPath $partial -Destination $target
+$metadata = [ordered]@{
+  repo_id = $RepoId
+  filename = $Filename
+  revision = $Revision
+  downloaded_at_utc = [DateTime]::UtcNow.ToString("o")
+  size_bytes = (Get-Item -LiteralPath $target).Length
+  sha256 = $hash
+  license = $model.cardData.license
+  model_url = "https://huggingface.co/$RepoId"
+  file_url = $downloadUri
+}
+$metadataPath = "$target.wicked-model.json"
+$metadata | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $metadataPath -Encoding UTF8
+Write-Output "Verified and installed: $target"
+Write-Output "SHA256: $hash"
+Write-Output "License metadata: $($metadata.license)"
