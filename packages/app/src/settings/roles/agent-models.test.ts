@@ -84,7 +84,14 @@ describe("agent model selection", () => {
 
     expect(extractGlobalAgentModels(entries)).toEqual({
       models: {},
-      subagents: [\n        { id: "general", builtin: true },\n        { id: "game-dev", builtin: true },\n        { id: "reverse-engineer", builtin: true },\n        { id: "network-engineer", builtin: true },\n        { id: "systems-engineer", builtin: true },\n        { id: "security-researcher", builtin: true },\n      ],
+      subagents: [
+        { id: "general", builtin: true },
+        { id: "game-dev", builtin: true },
+        { id: "reverse-engineer", builtin: true },
+        { id: "network-engineer", builtin: true },
+        { id: "systems-engineer", builtin: true },
+        { id: "security-researcher", builtin: true },
+      ],
     })
   })
 
