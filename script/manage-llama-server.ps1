@@ -1,0 +1,118 @@
+param(
+  [Parameter(Mandatory = $true)]
+  [ValidateSet("Start", "Stop", "Status")]
+  [string]$Action,
+  [string]$ModelPath,
+  [int]$Port = 12345,
+  [int]$Context = 4096,
+  [int]$GpuLayers = 99
+)
+
+$ErrorActionPreference = "Stop"
+$runtimeRoot = Join-Path $env:LOCALAPPDATA "WickedCode\runtime\llama.cpp\active"
+$modelRoot = Join-Path $env:LOCALAPPDATA "WickedCode\models"
+$stateRoot = Join-Path $env:LOCALAPPDATA "WickedCode\server"
+$stateFile = Join-Path $stateRoot "llama-server.json"
+$logFile = Join-Path $stateRoot "llama-server.log"
+$exe = Join-Path $runtimeRoot "llama-server.exe"
+
+function Get-ServerState {
+  if (-not (Test-Path -LiteralPath $stateFile)) { return $null }
+  try { return (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json) } catch { return $null }
+}
+
+function Test-ServerHealth {
+  param([int]$CheckPort)
+  try {
+    $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$CheckPort/health" -TimeoutSec 2
+    return ($response.StatusCode -ge 200 -and $response.StatusCode -lt 300)
+  } catch { return $false }
+}
+
+if ($Port -lt 1024 -or $Port -gt 65535) { throw "Port must be between 1024 and 65535." }
+if ($Context -lt 512 -or $Context -gt 131072) { throw "Context must be between 512 and 131072 tokens." }
+if ($GpuLayers -lt 0 -or $GpuLayers -gt 999) { throw "GPU layers must be between 0 and 999." }
+
+New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
+$state = Get-ServerState
+
+if ($Action -eq "Status") {
+  if ($state -and $state.pid) {
+    $process = Get-Process -Id ([int]$state.pid) -ErrorAction SilentlyContinue
+    if ($process -and (Test-ServerHealth -CheckPort ([int]$state.port))) {
+      Write-Output "RUNNING|$($state.model)|$($state.port)|$($state.pid)"
+      exit 0
+    }
+  }
+  Write-Output "STOPPED"
+  exit 0
+}
+
+if ($Action -eq "Stop") {
+  if (-not $state -or -not $state.pid) {
+    Write-Output "STOPPED"
+    exit 0
+  }
+  $process = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
+  if ($process -and $process.ExecutablePath -and ([IO.Path]::GetFullPath($process.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))) {
+    Stop-Process -Id ([int]$state.pid) -Force -ErrorAction SilentlyContinue
+    Write-Output "STOP_REQUESTED|$($state.pid)"
+  } else {
+    Write-Output "STALE_STATE"
+  }
+  Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
+  exit 0
+}
+
+if (-not (Test-Path -LiteralPath $exe)) { throw "llama-server.exe is missing. Install the standalone runtime first." }
+if ([string]::IsNullOrWhiteSpace($ModelPath)) { throw "Select a downloaded GGUF model first." }
+$modelFull = [IO.Path]::GetFullPath($ModelPath)
+$rootFull = [IO.Path]::GetFullPath($modelRoot).TrimEnd('\') + '\'
+if (-not $modelFull.StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase)) {
+  throw "For safety, the selected model must be inside the Wicked Code models directory."
+}
+if (-not (Test-Path -LiteralPath $modelFull -PathType Leaf) -or [IO.Path]::GetExtension($modelFull) -ine ".gguf") {
+  throw "Select an existing .gguf model file."
+}
+if ($state -and $state.pid) {
+  $existing = Get-Process -Id ([int]$state.pid) -ErrorAction SilentlyContinue
+  if ($existing -and (Test-ServerHealth -CheckPort ([int]$state.port))) {
+    throw "Wicked Code's local inference server is already running on port $($state.port). Stop it before starting another."
+  }
+}
+
+$arguments = @(
+  "--model", ('"' + $modelFull + '"'),
+  "--host", "127.0.0.1",
+  "--port", "$Port",
+  "--ctx-size", "$Context",
+  "--n-gpu-layers", "$GpuLayers",
+  "--alias", "wicked-local",
+  "--parallel", "1"
+)
+if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force }
+$process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $runtimeRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput $logFile -RedirectStandardError ($logFile + ".err")
+$record = [ordered]@{
+  pid = $process.Id
+  port = $Port
+  model = $modelFull
+  context = $Context
+  gpuLayers = $GpuLayers
+  startedAtUtc = [DateTime]::UtcNow.ToString("o")
+  executable = $exe
+}
+$record | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $stateFile -Encoding UTF8
+$healthy = $false
+for ($i = 0; $i -lt 60; $i++) {
+  Start-Sleep -Seconds 1
+  $process.Refresh()
+  if ($process.HasExited) { throw "llama-server exited during startup. Check $logFile and $($logFile).err" }
+  if (Test-ServerHealth -CheckPort $Port) { $healthy = $true; break }
+}
+if (-not $healthy) {
+  Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
+  throw "llama-server did not become healthy within 60 seconds. Check $logFile."
+}
+Write-Output "RUNNING|$modelFull|$Port|$($process.Id)"
+Write-Output "OpenAI-compatible endpoint: http://127.0.0.1:$Port/v1"
