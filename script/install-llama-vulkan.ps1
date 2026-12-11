@@ -120,7 +120,7 @@ try {
 
   if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
   New-Item -ItemType Directory -Path $staging -Force | Out-Null
-  Copy-Item -Path (Join-Path $server.Directory.FullName "*") -Destination $staging -Recurse -Force
+  Get-ChildItem -Path $expanded -File -Recurse | ForEach-Object { Copy-Item -Path $_.FullName -Destination (Join-Path $staging $_.Name) -Force }
   if (-not (Test-Path (Join-Path $staging "llama-server.exe"))) {
     throw "Runtime staging failed: llama-server.exe is missing."
   }
