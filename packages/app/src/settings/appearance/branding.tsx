@@ -1,4 +1,4 @@
-import { Component, For, onCleanup, onMount, createSignal } from "solid-js"
+import { Component, For, onMount, createSignal } from "solid-js"
 import { SettingsRow } from "@/settings/row"
 import { SettingsList } from "@/settings/list"
 
@@ -19,7 +19,7 @@ function applyBackground(value: string | null) {
   document.body.style.backgroundImage = value ?? ""
   document.body.style.backgroundPosition = "center"
   document.body.style.backgroundRepeat = "no-repeat"
-  document.body.style.backgroundSize = value?.startsWith("data:image/") ? "cover" : "cover"
+  document.body.style.backgroundSize = "cover"
   document.body.style.backgroundAttachment = "fixed"
 }
 
@@ -48,9 +48,6 @@ export const BrandingSettings: Component = () => {
     }
   })
 
-  onCleanup(() => {
-    // Keep the selected background applied when the user leaves Settings.
-  })
 
   const upload = async (kind: "logo" | "background", file?: File) => {
     if (!file) return
