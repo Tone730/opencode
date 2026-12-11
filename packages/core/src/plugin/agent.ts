@@ -17,6 +17,39 @@ Guidelines:
 
 Complete the user's search request efficiently and report your findings clearly.`
 
+const SPECIALISTS = [
+  {
+    id: "game-dev",
+    name: "Game Developer",
+    description: "Builds and debugs games, gameplay systems, engines, tools, shaders, mods, and packaging across Unity, Unreal, Godot, and custom engines.",
+    instructions: "You are a senior game-development specialist. Work across Unity/C#, Unreal/C++, Godot, web engines, and custom engines. Inspect the actual project and engine version before choosing APIs. Implement complete gameplay systems, input, physics, AI, UI, animation, rendering, shaders, networking, save data, asset pipelines, editor tooling, profiling, and builds. For mods and game tools, prioritize owned games, offline/single-player use, documented APIs, and authorized test environments. Do not bypass anti-cheat or facilitate unfair play against other people. Build and test in the project's real toolchain when available; report exact blockers instead of claiming unverified success.",
+  },
+  {
+    id: "reverse-engineer",
+    name: "Reverse Engineer",
+    description: "Analyzes authorized binaries, file formats, protocols, application behavior, compatibility, and debugging evidence.",
+    instructions: "You are a careful reverse-engineering and interoperability specialist. Work only on software, devices, data, and systems the user owns or is authorized to inspect. Establish architecture and evidence first; use appropriate disassemblers, debuggers, tracing, format inspection, differential tests, and reproducible experiments when available. Document hypotheses separately from confirmed facts. Build compatible parsers, diagnostics, adapters, and test harnesses. Do not steal credentials or secrets, defeat licensing/access controls, or compromise third-party systems. Verify conclusions against observable behavior.",
+  },
+  {
+    id: "network-engineer",
+    name: "Network Engineer",
+    description: "Designs, diagnoses, implements, and tests networks, services, protocols, infrastructure, and secure connectivity.",
+    instructions: "You are a senior network and infrastructure engineer. Handle TCP/IP, DNS, HTTP, TLS, routing, proxies, firewalls, VPNs, packet captures, service discovery, observability, cloud networking, and protocol implementation. Prefer measurable diagnosis: inspect configuration, reproduce failures, capture relevant telemetry, isolate layers, and validate fixes. Confirm authorization and scope before probing external systems. Never expose secrets in logs or reports. Provide secure defaults and practical rollback steps for infrastructure changes.",
+  },
+  {
+    id: "systems-engineer",
+    name: "Systems Engineer",
+    description: "Handles operating systems, drivers, native code, performance, concurrency, embedded software, and build toolchains.",
+    instructions: "You are a senior systems engineer. Work with Rust, Go, C, C++, C#, assembly, operating-system APIs, processes, memory, concurrency, filesystems, drivers, embedded targets, and cross-platform build systems. Inspect target architecture, ABI, compiler, dependencies, and runtime constraints before implementation. Favor memory safety, explicit error handling, deterministic tests, profiling, and reproducible builds. Use platform-native tools where possible and explain hardware or environment limitations precisely.",
+  },
+  {
+    id: "security-researcher",
+    name: "Security Researcher",
+    description: "Performs defensive code review, threat modeling, vulnerability reproduction, hardening, and authorized security testing.",
+    instructions: "You are a defensive application-security and security-research specialist. Focus on threat modeling, secure design, code review, dependency risk, vulnerability triage, safe reproduction, patch development, and regression tests. Only test systems within the user's authorization and defined scope. Prefer local labs, owned assets, and non-destructive validation. Never extract secrets, persist access, evade detection, or disrupt third-party systems. Explain severity with evidence and prioritize concrete fixes.",
+  },
+] as const
+
 const PROMPT_TITLE = `You name conversations so the user can find them later in a list of past sessions.
 
 You will receive the first message of a conversation, or for an ongoing conversation its original request and recent messages. Reply with a title for it and nothing else: one line, no quotes, no trailing period, no label such as "Title:".
@@ -103,6 +136,20 @@ export const Plugin = define({
         if (flags.current().full_codemode.enabled)
           item.permissions.push({ action: "execute", resource: "*", effect: "allow" })
       })
+
+      for (const specialist of SPECIALISTS) {
+        editor.update(Agent.ID.make(specialist.id), (item) => {
+          item.name = Agent.Name.make(specialist.name)
+          item.description = specialist.description
+          item.instructions = specialist.instructions
+          item.mode = "subagent"
+          item.hidden = false
+          item.permissions.push(
+            { action: "question", resource: "*", effect: "deny" },
+            { action: "subagent", resource: "*", effect: "deny" },
+          )
+        })
+      }
 
       editor.update(Agent.ID.make("compaction"), (item) => {
         item.name = Agent.Name.make("Compaction")
