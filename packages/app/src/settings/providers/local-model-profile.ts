@@ -74,7 +74,7 @@ export function localInferenceDefaults(profile: LocalModelProfile) {
       "Keep context at 4K initially. KV cache grows with context length and can trigger out-of-memory errors.",
       "Let llama.cpp auto-select GPU layers, then reduce GPU layers if Windows reports allocation failures.",
       "Keep at least 2 GB of VRAM free for the display driver and desktop.",
-      "Use Vulkan on Windows for both AMD Radeon and NVIDIA GeForce GPUs; it avoids making either vendor depend on the other vendor’s compute stack.",
+      "Use Vulkan as the cross-vendor fallback on Windows; AMD Radeon uses Vulkan, while NVIDIA can use CUDA when its driver and matching runtime package are compatible.",
       "On Windows, prefer NVIDIA CUDA 13.5 with Windows driver 580.65.06+ or CUDA 12.4 with Windows driver 551.61+; fall back to Vulkan if a matching official runtime is unavailable.",
     ],
   } as const
