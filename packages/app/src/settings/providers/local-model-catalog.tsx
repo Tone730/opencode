@@ -87,7 +87,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     setRuntimeInstall({ status: "starting", output: "Preparing the official llama.cpp Vulkan runtime installer…" })
     try {
       const created = await server.api.shell.create({
-        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/c5d15a7b59635a0384aebde395cb125c9db3968f/script/install-llama-vulkan.ps1\').Content; & ([scriptblock]::Create($source))"',
+        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/0778370b29fdef526761acd400790c051b38a87f/script/install-llama-vulkan.ps1\').Content; & ([scriptblock]::Create($source))"',
         cwd: props.directory,
         location: location(),
         timeout: 30 * 60 * 1000,
@@ -108,7 +108,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
         if (state.data.status !== "running") {
           if (state.data.exit !== 0) throw new Error(output || `Runtime installer exited with code ${state.data.exit ?? "unknown"}.`)
           setRuntimeInstall({ status: "ready", output: output || "llama.cpp Vulkan runtime installed." })
-          showToast({ variant: "success", title: "Standalone runtime installed", description: "llama.cpp Vulkan is ready. Install a GGUF model next." })
+          showToast({ variant: "success", title: "Standalone runtime installed", description: "llama.cpp Vulkan is ready for AMD or NVIDIA. Install a GGUF model next." })
           return
         }
         await new Promise((resolve) => setTimeout(resolve, 1000))
@@ -230,8 +230,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
       <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-3">
         <div class="flex items-center justify-between gap-2">
           <div class="flex flex-col gap-1">
-            <h4 class="text-13-semibold text-v2-text-text-base">Standalone inference · Windows + AMD</h4>
-            <p class="text-11-regular text-v2-text-text-muted">Tuned starter profile for 12 GB VRAM and 16 GB system RAM. This path does not require Ollama.</p>
+            <h4 class="text-13-semibold text-v2-text-text-base">Standalone inference · Windows AMD + NVIDIA</h4>
+            <p class="text-11-regular text-v2-text-text-muted">Cross-vendor Vulkan runtime for AMD Radeon and NVIDIA GeForce. Starter sizing targets 12 GB VRAM and 16 GB system RAM; no Ollama required.</p>
           </div>
           <Badge>Recommended</Badge>
         </div>
@@ -240,7 +240,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <Icon name="download" />
             {runtimeInstall().status === "ready" ? "Reinstall runtime" : runtimeInstall().status === "running" || runtimeInstall().status === "starting" ? "Installing runtime…" : "Install standalone runtime"}
           </Button>
-          <span class="text-11-regular text-v2-text-text-muted">Official llama.cpp · Windows x64 · Vulkan · no Ollama required</span>
+          <span class="text-11-regular text-v2-text-text-muted">Official llama.cpp · Windows x64 · Vulkan · AMD + NVIDIA · no Ollama required</span>
         </div>
         <Show when={runtimeInstall().output}>
           <pre class="max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{runtimeInstall().output}</pre>
