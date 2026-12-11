@@ -18,12 +18,12 @@ export function OpenCodeLogo(props: { class?: string }) {
       const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
       if (icon) {
         icon.dataset.wickedOriginalHref ??= icon.href
-        icon.href = value || icon.dataset.wickedOriginalHref
+        icon.href = value || icon.dataset.wickedOriginalHref || icon.href
       }
       const touchIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')
       if (touchIcon) {
         touchIcon.dataset.wickedOriginalHref ??= touchIcon.href
-        touchIcon.href = value || touchIcon.dataset.wickedOriginalHref
+        touchIcon.href = value || touchIcon.dataset.wickedOriginalHref || touchIcon.href
       }
     }
     load()
