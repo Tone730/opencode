@@ -4,6 +4,7 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { OpenCodeLogo } from "@/providers/opencode-logo"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { showToast } from "@/shell/notifications/toast"
 import legal from "./legal.svg"
@@ -146,7 +147,7 @@ export function SettingsAbout(props: { active: boolean }) {
         <p>{language.t("settings.about.license")}</p>
       </div>
 
-      <h2 class="settings-about-wordmark" aria-label="Wicked Code" style={{ opacity: 1, width: "auto", height: "auto", "font-size": "22px", "font-weight": 800, "letter-spacing": "0.14em" }}>WICKED CODE</h2>
+      <div class="flex items-center justify-center gap-3"><OpenCodeLogo class="h-10 w-10" /><h2 class="settings-about-wordmark" aria-label="Wicked Code" style={{ opacity: 1, width: "auto", height: "auto", "font-size": "22px", "font-weight": 800, "letter-spacing": "0.14em" }}>WICKED CODE</h2></div>
 
       <div class="settings-about-credits">
         <p>{language.rich("settings.about.writtenByNames", { names: language.list(writerCredits()) })}</p>
