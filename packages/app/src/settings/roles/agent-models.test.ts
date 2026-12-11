@@ -79,6 +79,10 @@ describe("agent model selection", () => {
         { id: "imgui-engineer", builtin: true },
         { id: "desktop-gui-engineer", builtin: true },
         { id: "graphics-engineer", builtin: true },
+        { id: "unity-unreal-engineer", builtin: true },
+        { id: "game-modder", builtin: true },
+        { id: "performance-profiler", builtin: true },
+        { id: "binary-analysis", builtin: true },
         { id: "analyst", builtin: false, description: "Analyzes traces" },
         { id: "reviewer", builtin: false, description: "Reviews diffs" },
       ],
@@ -111,6 +115,10 @@ describe("agent model selection", () => {
         { id: "frontend-engineer", builtin: true },
         { id: "qa-engineer", builtin: true },
         { id: "embedded-engineer", builtin: true },
+        { id: "unity-unreal-engineer", builtin: true },
+        { id: "game-modder", builtin: true },
+        { id: "performance-profiler", builtin: true },
+        { id: "binary-analysis", builtin: true },
       ],
     })
   })
