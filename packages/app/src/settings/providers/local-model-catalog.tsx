@@ -48,9 +48,9 @@ const groups = [
     ],
   },
   {
-    title: "Less-restrictive community fine-tunes",
+    title: "Coding and agent engineering",
     description:
-      "Open model families focused on code generation, repository work, debugging, and tool-using workflows. These are not necessarily uncensored.",
+      "Code generation, repository work, debugging, and tool-using models. These are not necessarily uncensored.",
     models: [
       { id: "qwen3-coder", name: "Qwen3 Coder", note: "Agentic coding and long-context repository work.", url: "https://ollama.com/library/qwen3-coder" },
       { id: "qwen2.5-coder:7b", name: "Qwen2.5 Coder 7B", note: "Balanced local code generation and debugging.", url: "https://ollama.com/library/qwen2.5-coder" },
