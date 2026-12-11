@@ -7,7 +7,7 @@ import { Config } from "@opencode/core/config"
 import { ConfigDiscovery } from "@opencode/core/config/discovery"
 import { ConfigHost } from "@opencode/core/config/host"
 import { ConfigIntegration } from "@opencode/core/config/integration"
-import { Directory, Document, type Entry, Event, Info } from "@opencode/schema/config"
+import { Directory, Document, type Entry, Event, Info, Patch } from "@opencode/schema/config"
 import { ConfigModel } from "@opencode/schema/config/model"
 import { ConfigProvider } from "@opencode/schema/config/provider"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
@@ -98,6 +98,30 @@ const provider = {
 }
 
 describe("Config", () => {
+  test("accepts a local OpenAI-compatible provider registration patch", () => {
+    const patch = Schema.decodeUnknownSync(Patch)({
+      providers: {
+        "wicked-local": {
+          name: "Wicked Code Local",
+          package: "@opencode/ai/providers/openai-compatible",
+          settings: {
+            baseURL: "http://127.0.0.1:12345/v1",
+            provider: "wicked-local",
+          },
+          models: {
+            "wicked-local": {
+              name: "Wicked Code GGUF",
+              type: "chat",
+              limit: { context: 4096, output: 4096 },
+              capabilities: { tools: true, input: ["text"], output: ["text"] },
+            },
+          },
+        },
+      },
+    })
+    expect(patch.providers?.["wicked-local"]?.package).toBe("@opencode/ai/providers/openai-compatible")
+  })
+
   it.live("excludes home-level claude and agents directories when global is disabled", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) => {
