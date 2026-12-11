@@ -33,6 +33,7 @@ import { ErrorPage } from "@/shell/errors/error"
 import { AppRoutes, File, preloadRoute } from "@/shell/routes/routes"
 import { PluginRoot } from "@/runtime/plugin/root"
 import { baseRouter } from "@/runtime/platform/base-path-router"
+import { loadBackgroundMedia } from "@/settings/appearance/background"
 
 export { preloadRoute }
 
@@ -53,21 +54,86 @@ function QueryProvider(props: ParentProps) {
 const WICKED_BACKGROUND_KEY = "wicked-code.custom-background"
 const WICKED_BRANDING_EVENT = "wicked-code-branding-change"
 
-function applyWickedBackground() {
+let wickedBackgroundUrl: string | undefined
+let wickedBackgroundRevision = 0
+
+function setWickedShellTransparency(enabled: boolean) {
+  const root = document.getElementById("root")
+  for (const element of [document.documentElement, document.body, root]) {
+    if (!element) continue
+    element.style.backgroundColor = enabled ? "transparent" : ""
+  }
+  if (root) {
+    root.style.position = enabled ? "relative" : ""
+    root.style.zIndex = enabled ? "1" : ""
+  }
+}
+
+function removeWickedBackgroundMedia() {
+  document.getElementById("wicked-code-background-media")?.remove()
+  if (wickedBackgroundUrl) URL.revokeObjectURL(wickedBackgroundUrl)
+  wickedBackgroundUrl = undefined
+}
+
+async function applyWickedBackground() {
   if (typeof document === "undefined") return
+  const revision = ++wickedBackgroundRevision
   let value = ""
   try {
     value = localStorage.getItem(WICKED_BACKGROUND_KEY) ?? ""
   } catch {}
-  for (const element of [document.documentElement, document.body]) {
-    element.style.backgroundImage = value
-    element.style.backgroundPosition = "center"
-    element.style.backgroundRepeat = "no-repeat"
-    element.style.backgroundSize = "cover"
-    element.style.backgroundAttachment = "fixed"
-  }
-}
 
+  removeWickedBackgroundMedia()
+  if (value === "media") {
+    try {
+      const blob = await loadBackgroundMedia()
+      if (revision !== wickedBackgroundRevision || !blob) return
+      const url = URL.createObjectURL(blob)
+      wickedBackgroundUrl = url
+      const media = document.createElement(blob.type.startsWith("video/") ? "video" : "img")
+      media.id = "wicked-code-background-media"
+      media.setAttribute("aria-hidden", "true")
+      Object.assign(media.style, {
+        position: "fixed",
+        inset: "0",
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        pointerEvents: "none",
+        zIndex: "0",
+        opacity: "0.32",
+      })
+      if (media instanceof HTMLVideoElement) {
+        media.src = url
+        media.autoplay = true
+        media.muted = true
+        media.loop = true
+        media.playsInline = true
+        media.preload = "metadata"
+        void media.play().catch(() => {})
+      } else {
+        ;(media as HTMLImageElement).src = url
+      }
+      document.body.prepend(media)
+      setWickedShellTransparency(true)
+      return
+    } catch {
+      return
+    }
+  }
+
+  setWickedShellTransparency(!!value)
+  document.body.style.backgroundImage = value
+  document.body.style.backgroundPosition = "center"
+  document.body.style.backgroundRepeat = "no-repeat"
+  document.body.style.backgroundSize = "cover"
+  document.body.style.backgroundAttachment = "fixed"
+  document.documentElement.style.backgroundImage = value
+  document.documentElement.style.backgroundPosition = "center"
+  document.documentElement.style.backgroundRepeat = "no-repeat"
+  document.documentElement.style.backgroundSize = "cover"
+  document.documentElement.style.backgroundAttachment = "fixed"
+}
 function BodyTypography() {
   createRenderEffect(() => {
     if (typeof document === "undefined") return
