@@ -97,6 +97,12 @@ describe("agent model selection", () => {
         { id: "network-engineer", builtin: true },
         { id: "systems-engineer", builtin: true },
         { id: "security-researcher", builtin: true },
+        { id: "database-engineer", builtin: true },
+        { id: "cloud-engineer", builtin: true },
+        { id: "ai-engineer", builtin: true },
+        { id: "frontend-engineer", builtin: true },
+        { id: "qa-engineer", builtin: true },
+        { id: "embedded-engineer", builtin: true },
       ],
     })
   })
