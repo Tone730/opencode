@@ -257,7 +257,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             {(model) => (
               <div class="flex items-start justify-between gap-3 rounded-md border border-border-base p-2">
                 <div class="min-w-0 flex flex-col gap-1">
-                  <div class="flex flex-wrap items-center gap-2"><span class="text-12-semibold text-v2-text-text-base">{model.name}</span><Badge>{model.fit === "best" ? "Good fit" : model.fit === "possible" ? "Tight fit" : "Avoid"}</Badge></div>
+                  <div class="flex flex-wrap items-center gap-2"><span class="text-12-semibold text-v2-text-text-base">{model.name}</span><Badge>{model.family === "abliterated" ? "Reduced-refusal fine-tune" : model.family === "coding" ? "Coding model" : "General model"}</Badge><Badge>{model.fit === "best" ? "Good fit" : model.fit === "possible" ? "Tight fit" : "Avoid on this PC"}</Badge></div>
                   <span class="text-11-regular text-v2-text-text-muted">{model.size}</span>
                   <p class="text-11-regular text-v2-text-text-muted">{model.reason}</p>
                   <a class="text-11-regular text-v2-text-text-muted underline" href={model.url} target="_blank" rel="noreferrer">Hugging Face model files</a>
@@ -267,7 +267,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
           </For>
         </div>
         <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={standaloneDefaults.notes}>{(note) => <li>{note}</li>}</For></ul>
-        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, and model quantization determine what will fit. The standalone one-click runtime installer and server lifecycle are the next implementation layer; these links currently open model repositories.</p>
+        <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates, not a live hardware scan. Exact GPU model, driver, free VRAM, quantization, and context determine what fits. These links open model cards; direct model downloading and inference-server controls are still being built. Reduced-refusal fine-tunes can still refuse some requests.</p>
       </div>
       <div class="mt-4 rounded-md border border-border-base p-3 flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
