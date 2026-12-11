@@ -20,8 +20,11 @@ test("the constrained profile recommends compact abliterated and coding models a
     "Huihui Qwen 3.5 2B Abliterated",
     "Huihui Qwen 3.5 4B Abliterated",
     "Qwen 2.5 Coder 7B",
+    "Qwen 2.5 Coder 3B",
+    "StarCoder2 3B",
   ])
   expect(models.find((model) => model.name === "Huihui Qwen 3.5 9B Abliterated")?.fit).toBe("possible")
+  expect(models.find((model) => model.name === "DeepSeek R1 Distill Qwen 7B")?.fit).toBe("possible")
   expect(models.find((model) => model.name === "Huihui Qwen 3.5 27B Abliterated")?.fit).toBe("avoid")
   expect(models.find((model) => model.name === "Huihui Qwen 3.5 35B A3B Abliterated")?.fit).toBe("avoid")
   expect(models.find((model) => model.name === "Qwen 2.5 Coder 14B")?.fit).toBe("avoid")
