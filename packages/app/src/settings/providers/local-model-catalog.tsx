@@ -75,11 +75,51 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [installed, setInstalled] = createSignal<string[]>([])
   const [inventory, setInventory] = createSignal<"idle" | "loading" | "ready" | "error">("idle")
   const [inventoryOutput, setInventoryOutput] = createSignal("")
+  const [runtimeInstall, setRuntimeInstall] = createSignal<{ status: "idle" | "starting" | "running" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
   const standaloneProfile = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
   const standaloneDefaults = localInferenceDefaults(standaloneProfile)
   const standaloneModels = recommendLocalModels(standaloneProfile)
   const update = (id: string, job: InstallJob) => setJobs((current) => ({ ...current, [id]: job }))
+
+  const installStandaloneRuntime = async () => {
+    if (runtimeInstall().status === "starting" || runtimeInstall().status === "running") return
+    setRuntimeInstall({ status: "starting", output: "Preparing the official llama.cpp Vulkan runtime installer…" })
+    try {
+      const created = await server.api.shell.create({
+        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "script/install-llama-vulkan.ps1"',
+        cwd: props.directory,
+        location: location(),
+        timeout: 30 * 60 * 1000,
+        metadata: { purpose: "wicked-code-standalone-runtime-install", backend: "vulkan" },
+      })
+      const id = created.data.id
+      setRuntimeInstall({ status: "running", output: "Downloading the official Windows Vulkan runtime…" })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 1800; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id, location: location() }),
+          server.api.shell.output({ id, location: location(), cursor, limit: 24_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        setRuntimeInstall({ status: "running", output: output || "Installing runtime…" })
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || `Runtime installer exited with code ${state.data.exit ?? "unknown"}.`)
+          setRuntimeInstall({ status: "ready", output: output || "llama.cpp Vulkan runtime installed." })
+          showToast({ variant: "success", title: "Standalone runtime installed", description: "llama.cpp Vulkan is ready. Install a GGUF model next." })
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+      }
+      throw new Error("Timed out while installing the standalone runtime.")
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setRuntimeInstall({ status: "error", output: message })
+      showToast({ title: "Standalone runtime installation failed", description: message })
+    }
+  }
 
   const refreshInventory = async () => {
     if (inventory() === "loading") return
@@ -195,6 +235,16 @@ export function LocalModelCatalog(props: { directory?: string }) {
           </div>
           <Badge>Recommended</Badge>
         </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button size="normal" variant="primary" disabled={runtimeInstall().status === "starting" || runtimeInstall().status === "running"} onClick={() => void installStandaloneRuntime()}>
+            <Icon name="download" />
+            {runtimeInstall().status === "ready" ? "Reinstall runtime" : runtimeInstall().status === "running" || runtimeInstall().status === "starting" ? "Installing runtime…" : "Install standalone runtime"}
+          </Button>
+          <span class="text-11-regular text-v2-text-text-muted">Official llama.cpp · Windows x64 · Vulkan · no Ollama required</span>
+        </div>
+        <Show when={runtimeInstall().output}>
+          <pre class="max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{runtimeInstall().output}</pre>
+        </Show>
         <div class="grid grid-cols-2 gap-2">
           <div class="rounded-md bg-background-stronger p-2"><span class="text-11-regular text-v2-text-text-muted">Runtime</span><p class="text-12-semibold text-v2-text-text-base">{standaloneDefaults.backend}</p></div>
           <div class="rounded-md bg-background-stronger p-2"><span class="text-11-regular text-v2-text-text-muted">Model format</span><p class="text-12-semibold text-v2-text-text-base">{standaloneDefaults.format} · {standaloneDefaults.quantization}</p></div>
