@@ -22,10 +22,20 @@ function Get-ServerState {
 }
 
 function Test-ServerHealth {
-  param([int]$CheckPort)
+  param(
+    [int]$CheckPort,
+    [int]$ExpectedProcessId = 0
+  )
   try {
     $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$CheckPort/health" -TimeoutSec 2
-    return ($response.StatusCode -ge 200 -and $response.StatusCode -lt 300)
+    if ($response.StatusCode -lt 200 -or $response.StatusCode -ge 300) { return $false }
+    # A successful HTTP response alone is not enough: another application may
+    # already own the requested port. Confirm the listener belongs to our PID.
+    if ($ExpectedProcessId -gt 0) {
+      $listeners = @(Get-NetTCPConnection -LocalPort $CheckPort -State Listen -ErrorAction Stop)
+      if (-not ($listeners | Where-Object { [int]$_.OwningProcess -eq $ExpectedProcessId })) { return $false }
+    }
+    return $true
   } catch { return $false }
 }
 
@@ -40,7 +50,7 @@ if ($Action -eq "Status") {
   if ($state -and $state.pid) {
     $process = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
     $ownsRuntime = $process -and $process.ExecutablePath -and ([IO.Path]::GetFullPath($process.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))
-    if ($ownsRuntime -and (Test-ServerHealth -CheckPort ([int]$state.port))) {
+    if ($ownsRuntime -and (Test-ServerHealth -CheckPort ([int]$state.port) -ExpectedProcessId ([int]$state.pid))) {
       Write-Output "RUNNING|$($state.model)|$($state.port)|$($state.pid)"
       exit 0
     }
@@ -57,7 +67,14 @@ if ($Action -eq "Stop") {
   $process = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
   if ($process -and $process.ExecutablePath -and ([IO.Path]::GetFullPath($process.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))) {
     Stop-Process -Id ([int]$state.pid) -Force -ErrorAction SilentlyContinue
-    Write-Output "STOP_REQUESTED|$($state.pid)"
+    for ($i = 0; $i -lt 10; $i++) {
+      if (-not (Get-Process -Id ([int]$state.pid) -ErrorAction SilentlyContinue)) { break }
+      Start-Sleep -Milliseconds 250
+    }
+    if (Get-Process -Id ([int]$state.pid) -ErrorAction SilentlyContinue) {
+      throw "llama-server process $($state.pid) did not exit after the stop request."
+    }
+    Write-Output "STOPPED|$($state.pid)"
   } else {
     Write-Output "STALE_STATE"
   }
@@ -77,8 +94,9 @@ if (-not (Test-Path -LiteralPath $modelFull -PathType Leaf) -or [IO.Path]::GetEx
   throw "Select an existing .gguf model file."
 }
 if ($state -and $state.pid) {
-  $existing = Get-Process -Id ([int]$state.pid) -ErrorAction SilentlyContinue
-  if ($existing -and (Test-ServerHealth -CheckPort ([int]$state.port))) {
+  $existing = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
+  $ownsRuntime = $existing -and $existing.ExecutablePath -and ([IO.Path]::GetFullPath($existing.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))
+  if ($ownsRuntime -and (Test-ServerHealth -CheckPort ([int]$state.port) -ExpectedProcessId ([int]$state.pid))) {
     throw "Wicked Code's local inference server is already running on port $($state.port). Stop it before starting another."
   }
 }
@@ -109,7 +127,7 @@ for ($i = 0; $i -lt 60; $i++) {
   Start-Sleep -Seconds 1
   $process.Refresh()
   if ($process.HasExited) { throw "llama-server exited during startup. Check $logFile and $($logFile).err" }
-  if (Test-ServerHealth -CheckPort $Port) { $healthy = $true; break }
+  if (Test-ServerHealth -CheckPort $Port -ExpectedProcessId $process.Id) { $healthy = $true; break }
 }
 if (-not $healthy) {
   Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
