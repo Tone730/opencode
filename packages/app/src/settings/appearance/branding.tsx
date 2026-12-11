@@ -1,7 +1,7 @@
-import { Component, For, onMount, createSignal } from "solid-js"
+import { Component, For, onCleanup, onMount, createSignal } from "solid-js"
 import { SettingsRow } from "@/settings/row"
 import { SettingsList } from "@/settings/list"
-import { clearBackgroundMedia, saveBackgroundMedia } from "./background"
+import { clearBackgroundMedia, loadBackgroundMedia, saveBackgroundMedia } from "./background"
 
 const LOGO_KEY = "wicked-code.custom-logo"
 const BACKGROUND_KEY = "wicked-code.custom-background"
@@ -59,6 +59,8 @@ export const BrandingSettings: Component = () => {
   const [logo, setLogo] = createSignal("")
   const [background, setBackground] = createSignal("")
   const [opacity, setOpacity] = createSignal(32)
+  const [mediaPreview, setMediaPreview] = createSignal("")
+  let previewUrl: string | undefined
   const [error, setError] = createSignal("")
 
   onMount(() => {
@@ -69,11 +71,18 @@ export const BrandingSettings: Component = () => {
       const saved = localStorage.getItem(BACKGROUND_KEY) ?? ""
       setBackground(saved)
       applyBackground(saved || null)
+      if (saved === "media") void loadBackgroundMedia().then((blob) => {
+        if (!blob) return
+        previewUrl = URL.createObjectURL(blob)
+        setMediaPreview(previewUrl)
+      }).catch(() => {})
     } catch {
       setError("Custom images could not be loaded in this browser.")
     }
   })
 
+
+  onCleanup(() => { if (previewUrl) URL.revokeObjectURL(previewUrl) })
 
   const upload = async (kind: "logo" | "background", file?: File) => {
     if (!file) return
@@ -109,6 +118,9 @@ export const BrandingSettings: Component = () => {
     }
     try {
       await saveBackgroundMedia(file.type ? file : new Blob([file], { type: mediaType }))
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      previewUrl = URL.createObjectURL(file.type ? file : new Blob([file], { type: mediaType }))
+      setMediaPreview(previewUrl)
       localStorage.setItem(BACKGROUND_KEY, "media")
       setBackground("media")
       applyBackground(null)
@@ -123,6 +135,9 @@ export const BrandingSettings: Component = () => {
       await clearBackgroundMedia().catch(() => {})
       localStorage.setItem(BACKGROUND_KEY, value)
       setBackground(value)
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      previewUrl = undefined
+      setMediaPreview("")
       applyBackground(value)
       window.dispatchEvent(new Event(CHANGE_EVENT))
       setError("")
@@ -141,6 +156,9 @@ export const BrandingSettings: Component = () => {
     localStorage.removeItem(BACKGROUND_KEY)
     await clearBackgroundMedia().catch(() => {})
     setBackground("")
+    if (previewUrl) URL.revokeObjectURL(previewUrl)
+    previewUrl = undefined
+    setMediaPreview("")
     applyBackground(null)
     window.dispatchEvent(new Event(CHANGE_EVENT))
   }
@@ -202,6 +220,12 @@ export const BrandingSettings: Component = () => {
               Upload image / GIF / video
               <input class="sr-only" type="file" accept="image/*,video/*" onChange={(event) => { const input = event.currentTarget; void upload("background", input.files?.[0]).finally(() => { input.value = "" }) }} />
             </label>
+            {background() === "media" && mediaPreview() && (
+              <div class="flex w-full items-center gap-2">
+                <video src={mediaPreview()} class="h-12 w-20 rounded-md border border-v2-border-border-base object-cover" muted loop autoplay playsinline />
+                <span class="text-12-regular text-v2-text-text-muted">Custom background preview</span>
+              </div>
+            )}
             {background() && <button type="button" class="text-12-medium text-v2-text-text-muted hover:text-v2-text-text-base" onClick={clearBackground}>Reset</button>}
           </div>
         </SettingsRow>
