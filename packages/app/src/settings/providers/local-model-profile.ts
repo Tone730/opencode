@@ -75,7 +75,7 @@ export function localInferenceDefaults(profile: LocalModelProfile) {
       "Let llama.cpp auto-select GPU layers, then reduce GPU layers if Windows reports allocation failures.",
       "Keep at least 2 GB of VRAM free for the display driver and desktop.",
       "Use Vulkan on Windows for both AMD Radeon and NVIDIA GeForce GPUs; it avoids making either vendor depend on the other vendor’s compute stack.",
-      "On Windows, prefer NVIDIA CUDA 13.5 with driver 580+ or CUDA 12.4 with driver 525+; fall back to Vulkan if a matching official runtime is unavailable.",
+      "On Windows, prefer NVIDIA CUDA 13.5 with Windows driver 580.65.06+ or CUDA 12.4 with Windows driver 551.61+; fall back to Vulkan if a matching official runtime is unavailable.",
     ],
   } as const
 }
