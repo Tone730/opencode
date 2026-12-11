@@ -1,0 +1,222 @@
+{
+  "$schema": "https://opencode.ai/theme.json",
+  "defs": {
+    "void": "#080F0B",
+    "panel": "#101C15",
+    "surface": "#17291E",
+    "raised": "#203A29",
+    "line": "#31533A",
+    "text": "#E9FFE9",
+    "muted": "#91B59A",
+    "violet": "#A3E635",
+    "blue": "#4ADE80",
+    "cyan": "#2DD4BF",
+    "pink": "#D9F99D",
+    "red": "#FB7185",
+    "amber": "#FACC15",
+    "green": "#4ADE80"
+  },
+  "theme": {
+    "primary": {
+      "dark": "violet",
+      "light": "#4D7C0F"
+    },
+    "secondary": {
+      "dark": "blue",
+      "light": "#15803D"
+    },
+    "accent": {
+      "dark": "cyan",
+      "light": "#0F766E"
+    },
+    "error": {
+      "dark": "red",
+      "light": "#E11D48"
+    },
+    "warning": {
+      "dark": "amber",
+      "light": "#D97706"
+    },
+    "success": {
+      "dark": "green",
+      "light": "#059669"
+    },
+    "info": {
+      "dark": "cyan",
+      "light": "#0891B2"
+    },
+    "text": {
+      "dark": "text",
+      "light": "#172719"
+    },
+    "textMuted": {
+      "dark": "muted",
+      "light": "#5F7864"
+    },
+    "background": {
+      "dark": "void",
+      "light": "#F5FBF3"
+    },
+    "backgroundPanel": {
+      "dark": "panel",
+      "light": "#EAF5E6"
+    },
+    "backgroundElement": {
+      "dark": "surface",
+      "light": "#DDEED8"
+    },
+    "border": {
+      "dark": "line",
+      "light": "#C3DABD"
+    },
+    "borderActive": {
+      "dark": "violet",
+      "light": "#4D7C0F"
+    },
+    "borderSubtle": {
+      "dark": "#202D43",
+      "light": "#D7E8D1"
+    },
+    "diffAdded": {
+      "dark": "green",
+      "light": "#059669"
+    },
+    "diffRemoved": {
+      "dark": "red",
+      "light": "#E11D48"
+    },
+    "diffContext": {
+      "dark": "muted",
+      "light": "#64748B"
+    },
+    "diffHunkHeader": {
+      "dark": "blue",
+      "light": "#2563EB"
+    },
+    "diffHighlightAdded": {
+      "dark": "#6EE7B7",
+      "light": "#047857"
+    },
+    "diffHighlightRemoved": {
+      "dark": "#FDA4AF",
+      "light": "#BE123C"
+    },
+    "diffAddedBg": {
+      "dark": "#12352F",
+      "light": "#DDF8EC"
+    },
+    "diffRemovedBg": {
+      "dark": "#3A202D",
+      "light": "#FCE7ED"
+    },
+    "diffContextBg": {
+      "dark": "panel",
+      "light": "#E8EEFA"
+    },
+    "diffLineNumber": {
+      "dark": "muted",
+      "light": "#64748B"
+    },
+    "diffAddedLineNumberBg": {
+      "dark": "#173B35",
+      "light": "#C8F2DF"
+    },
+    "diffRemovedLineNumberBg": {
+      "dark": "#402431",
+      "light": "#F8D5E0"
+    },
+    "markdownText": {
+      "dark": "text",
+      "light": "#172033"
+    },
+    "markdownHeading": {
+      "dark": "cyan",
+      "light": "#4D7C0F"
+    },
+    "markdownLink": {
+      "dark": "blue",
+      "light": "#15803D"
+    },
+    "markdownLinkText": {
+      "dark": "cyan",
+      "light": "#0F766E"
+    },
+    "markdownCode": {
+      "dark": "#86EFAC",
+      "light": "#047857"
+    },
+    "markdownBlockQuote": {
+      "dark": "muted",
+      "light": "#64748B"
+    },
+    "markdownEmph": {
+      "dark": "pink",
+      "light": "#BE185D"
+    },
+    "markdownStrong": {
+      "dark": "#C4B5FD",
+      "light": "#6D28D9"
+    },
+    "markdownHorizontalRule": {
+      "dark": "line",
+      "light": "#C5D1E5"
+    },
+    "markdownListItem": {
+      "dark": "cyan",
+      "light": "#0E7490"
+    },
+    "markdownListEnumeration": {
+      "dark": "violet",
+      "light": "#7C3AED"
+    },
+    "markdownImage": {
+      "dark": "blue",
+      "light": "#2563EB"
+    },
+    "markdownImageText": {
+      "dark": "muted",
+      "light": "#64748B"
+    },
+    "markdownCodeBlock": {
+      "dark": "text",
+      "light": "#172033"
+    },
+    "syntaxComment": {
+      "dark": "muted",
+      "light": "#64748B"
+    },
+    "syntaxKeyword": {
+      "dark": "violet",
+      "light": "#4D7C0F"
+    },
+    "syntaxFunction": {
+      "dark": "cyan",
+      "light": "#0F766E"
+    },
+    "syntaxVariable": {
+      "dark": "pink",
+      "light": "#365314"
+    },
+    "syntaxString": {
+      "dark": "green",
+      "light": "#047857"
+    },
+    "syntaxNumber": {
+      "dark": "amber",
+      "light": "#B45309"
+    },
+    "syntaxType": {
+      "dark": "blue",
+      "light": "#15803D"
+    },
+    "syntaxOperator": {
+      "dark": "violet",
+      "light": "#4D7C0F"
+    },
+    "syntaxPunctuation": {
+      "dark": "text",
+      "light": "#172033"
+    }
+  },
+  "name": "Toxic Circuit"
+}
