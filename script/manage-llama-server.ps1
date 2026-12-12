@@ -198,6 +198,32 @@ try {
 } finally {
   if ($reader) { $reader.Dispose() } else { $stream.Dispose() }
 }
+
+# Inspect only bounded GGUF metadata; tensor payloads are never read.
+$inspector = Join-Path $PSScriptRoot "inspect-gguf.ps1"
+if (Test-Path -LiteralPath $inspector -PathType Leaf) {
+  $inspectionOutput = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $inspector -ModelPath $modelFull 2>&1)
+  if ($LASTEXITCODE -ne 0) {
+    $inspectionError = ($inspectionOutput -join [Environment]::NewLine)
+    throw "GGUF metadata inspection failed. Re-download the model or use a compatible GGUF. Details: $inspectionError"
+  }
+  $inspectionLine = $inspectionOutput | Where-Object { "$_" -like "GGUF_INSPECTION_JSON:*" } | Select-Object -Last 1
+  if ($inspectionLine) {
+    try {
+      $inspection = ("$inspectionLine" -replace '^GGUF_INSPECTION_JSON:', '') | ConvertFrom-Json
+      Write-Output "GGUF_METADATA|architecture=$($inspection.architecture)|context=$($inspection.contextLength)|layers=$($inspection.blockCount)|embedding=$($inspection.embeddingLength)"
+      if ($inspection.contextLength -and $Context -gt [int]$inspection.contextLength) {
+        Write-Warning "Requested context ($Context) exceeds the model's GGUF metadata context length ($($inspection.contextLength)); llama.cpp may reject or clamp this setting."
+      }
+    } catch {
+      throw "GGUF metadata inspector returned invalid output: $($_.Exception.Message)"
+    }
+  } else {
+    throw "GGUF metadata inspector returned no structured result."
+  }
+} else {
+  Write-Warning "GGUF metadata inspector is missing; continuing with header-only validation."
+}
 if ($state -and $state.pid) {
   $existing = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
   $ownsRuntime = $existing -and $existing.ExecutablePath -and ([IO.Path]::GetFullPath($existing.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))
