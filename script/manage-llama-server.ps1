@@ -24,6 +24,31 @@ function Get-ServerState {
   try { return (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json) } catch { return $null }
 }
 
+function Get-StartupFailureSummary {
+  $stderrPath = $logFile + ".err"
+  $stdoutLines = if (Test-Path -LiteralPath $logFile) { @(Get-Content -LiteralPath $logFile -Tail 30 -ErrorAction SilentlyContinue) } else { @() }
+  $stderrLines = if (Test-Path -LiteralPath $stderrPath) { @(Get-Content -LiteralPath $stderrPath -Tail 30 -ErrorAction SilentlyContinue) } else { @() }
+  $combined = (@($stderrLines) + @($stdoutLines)) -join [Environment]::NewLine
+  $hints = [System.Collections.Generic.List[string]]::new()
+  if ($combined -match "(?i)out of memory|not enough memory|failed to allocate|alloc.*failed") {
+    $hints.Add("Reduce context to 2048, lower GPU layers, choose a smaller quantization, and close memory-heavy applications.")
+  }
+  if ($combined -match "(?i)no device|vulkan.*(error|failed)|cuda.*(error|failed)|ggml.*backend") {
+    $hints.Add("GPU backend failed: update the GPU driver and reinstall the matching CUDA/Vulkan runtime; retry with fewer GPU layers.")
+  }
+  if ($combined -match "(?i)unsupported.*(tensor|architecture)|unknown model|failed to load model|invalid.*gguf") {
+    $hints.Add("Model incompatibility: verify the GGUF file and try a build supported by the installed llama.cpp runtime.")
+  }
+  if ($combined -match "(?i)address already in use|bind.*failed|only one usage") {
+    $hints.Add("Port conflict: choose another local port or stop the process currently using this port.")
+  }
+  if ($hints.Count -eq 0) {
+    $hints.Add("No known failure signature matched. Review the captured log tail; try a smaller context and fewer GPU layers as a diagnostic.")
+  }
+  $tail = (@($stderrLines | Select-Object -Last 12) + @($stdoutLines | Select-Object -Last 8)) -join [Environment]::NewLine
+  if ($tail.Length -gt 5000) { $tail = $tail.Substring($tail.Length - 5000) }
+  return ("Recovery suggestions:" + [Environment]::NewLine + "- " + ($hints -join ([Environment]::NewLine + "- ")) + [Environment]::NewLine + "Recent server output:" + [Environment]::NewLine + $tail)
+}
 function Test-ServerHealth {
   param(
     [int]$CheckPort,
@@ -212,13 +237,20 @@ $healthy = $false
 for ($i = 0; $i -lt 60; $i++) {
   Start-Sleep -Seconds 1
   $process.Refresh()
-  if ($process.HasExited) { throw "llama-server exited during startup. Check $logFile and $($logFile).err" }
+  if ($process.HasExited) {
+    Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
+    throw ("llama-server exited during startup (exit code $($process.ExitCode)). " + (Get-StartupFailureSummary))
+  }
   if (Test-ServerHealth -CheckPort $Port -ExpectedProcessId $process.Id) { $healthy = $true; break }
 }
 if (-not $healthy) {
   Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+  for ($wait = 0; $wait -lt 10; $wait++) {
+    if (-not (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 200
+  }
   Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
-  throw "llama-server did not become healthy within 60 seconds. Check $logFile."
+  throw ("llama-server did not become healthy within 60 seconds. " + (Get-StartupFailureSummary))
 }
 Write-Output "RUNNING|$modelFull|$Port|$($process.Id)"
 Write-Output "OpenAI-compatible endpoint: http://127.0.0.1:$Port/v1"
