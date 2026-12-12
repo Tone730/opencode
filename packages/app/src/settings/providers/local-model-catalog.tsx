@@ -96,7 +96,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [ggufRepo, setGgufRepo] = createSignal("")
   const [ggufFilename, setGgufFilename] = createSignal("")
   const [ggufVariants, setGgufVariants] = createSignal<{ filename: string; quantization: string; sizeBytes: number; recommended: boolean; quantizationKnown?: boolean }[]>([])
-  const [ggufModelMetadata, setGgufModelMetadata] = createSignal<{ architecture: string; modelType: string; pipelineTag: string; license: string; gated: boolean }>()
+  const [ggufModelMetadata, setGgufModelMetadata] = createSignal<{ architecture: string; modelType: string; contextLength: number; pipelineTag: string; license: string; gated: boolean; configMetadataSource: string }>()
   const [variantStatus, setVariantStatus] = createSignal<"idle" | "loading" | "ready" | "error">("idle")
   const [ggufDownload, setGgufDownload] = createSignal<{ status: "idle" | "starting" | "running" | "done" | "error" | "cancelled"; output: string; id?: string; progress?: number }>({ status: "idle", output: "" })
   const [ggufInventory, setGgufInventory] = createSignal<{ status: "idle" | "loading" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
@@ -424,10 +424,10 @@ export function LocalModelCatalog(props: { directory?: string }) {
           if (state.data.exit !== 0) throw new Error(output || "Could not list GGUF variants.")
           const line = output.split(/\r?\n/).find((item) => item.startsWith("VARIANTS_JSON:"))
           if (!line) throw new Error("Hugging Face returned no GGUF variant metadata.")
-          const parsed = JSON.parse(line.slice("VARIANTS_JSON:".length)) as { architecture?: string; modelType?: string; pipelineTag?: string; license?: string; gated?: boolean; variants?: unknown[] }
+          const parsed = JSON.parse(line.slice("VARIANTS_JSON:".length)) as { architecture?: string; modelType?: string; contextLength?: number; pipelineTag?: string; license?: string; gated?: boolean; configMetadataSource?: string; variants?: unknown[] }
           const rawVariants = Array.isArray(parsed.variants) ? parsed.variants : Array.isArray(parsed) ? parsed : [parsed]
           const variants = rawVariants.filter((item): item is { filename: string; quantization: string; sizeBytes: number; recommended: boolean; quantizationKnown?: boolean } => !!item && typeof item === "object" && typeof (item as { filename?: unknown }).filename === "string" && (item as { filename: string }).filename.toLowerCase().endsWith(".gguf"))
-          setGgufModelMetadata({ architecture: parsed.architecture ?? "", modelType: parsed.modelType ?? "", pipelineTag: parsed.pipelineTag ?? "", license: parsed.license ?? "", gated: parsed.gated === true })
+          setGgufModelMetadata({ architecture: parsed.architecture ?? "", modelType: parsed.modelType ?? "", contextLength: typeof parsed.contextLength === "number" && Number.isFinite(parsed.contextLength) && parsed.contextLength > 0 ? parsed.contextLength : 0, pipelineTag: parsed.pipelineTag ?? "", license: parsed.license ?? "", gated: parsed.gated === true, configMetadataSource: parsed.configMetadataSource ?? "model-api" })
           setGgufVariants(variants)
           setVariantStatus("ready")
           const preferred = variants.find((item) => item.recommended) ?? variants.find((item) => item.quantization.startsWith("Q4"))
@@ -460,7 +460,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const escapedRepo = repo.replace(/'/g, "''")
       const escapedFile = filename.replace(/'/g, "''")
       const args = filename ? `-RepoId '${escapedRepo}' -Filename '${escapedFile}'` : `-RepoId '${escapedRepo}'`
-      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/277bbbefa720100c271299bf330e504473941c70/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) ${args}`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/8c0cdda6aa635027cc22fcf519123ba50ac7ace4/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) ${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
@@ -693,6 +693,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
               <Show when={ggufModelMetadata()}>
                 {(metadata) => <div class="flex flex-wrap gap-2 text-11-regular text-v2-text-text-muted">
                   <Show when={metadata().architecture || metadata().modelType}><span>Architecture: {metadata().architecture || metadata().modelType}</span></Show>
+                  <Show when={metadata().contextLength > 0}><span>Upstream context ceiling: {metadata().contextLength.toLocaleString()} tokens</span></Show>
+                  <Show when={metadata().contextLength > 0}><span>Context metadata: {metadata().configMetadataSource}</span></Show>
                   <Show when={metadata().license}><span>License: {metadata().license}</span></Show>
                   <Show when={metadata().gated}><Badge>Gated repository · access may require HF_TOKEN</Badge></Show>
                   <Show when={metadata().pipelineTag && !/text-generation|conversational/i.test(metadata().pipelineTag)}><Badge>Check task compatibility: {metadata().pipelineTag}</Badge></Show>
