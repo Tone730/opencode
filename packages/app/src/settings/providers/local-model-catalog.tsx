@@ -116,7 +116,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   createEffect(() => { persistLocalInferenceProfiles(savedProfiles()) })
   const [llamaServer, setLlamaServer] = createSignal<{ status: "idle" | "starting" | "running" | "stopping" | "stopped" | "error"; output: string }>({ status: "idle", output: "" })
   const [serverRecovery, setServerRecovery] = createSignal<LocalServerRecovery>()
-  const [benchmarkResult, setBenchmarkResult] = createSignal<{ model: string; backend?: string; context?: number; warmupRuns: number; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null; memoryAfterMB?: number | null; peakWorkingSetMB?: number | null; peakMemoryAboveBaselineMB?: number | null; runtime?: { backend?: string | null; fileVersion?: string | null; productVersion?: string | null; executableSha256?: string | null }; deviceSummary?: string; gpuMemory?: { instance: string; dedicatedMB: number; source: string }[]; gpuMemorySource?: string; measuredAtUtc: string; note: string; promptSummaries?: { prompt: string; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null }[] }>()
+  const [benchmarkResult, setBenchmarkResult] = createSignal<{ model: string; backend?: string; context?: number; warmupRuns: number; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null; memoryAfterMB?: number | null; peakWorkingSetMB?: number | null; peakMemoryAboveBaselineMB?: number | null; runtime?: { backend?: string | null; fileVersion?: string | null; productVersion?: string | null; executableSha256?: string | null }; deviceSummary?: string; hardwareFingerprint?: string | null; gpuMemory?: { instance: string; dedicatedMB: number; source: string }[]; gpuMemorySource?: string; measuredAtUtc: string; note: string; promptSummaries?: { prompt: string; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null }[] }>()
   const [performanceSnapshots, setPerformanceSnapshots] = createSignal<LocalInferencePerformanceSnapshot[]>(loadLocalInferencePerformanceSnapshots())
   createEffect(() => { persistLocalInferencePerformanceSnapshots(performanceSnapshots()) })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
@@ -357,7 +357,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               medianLatencyMs: report.medianLatencyMs,
               sampleRuns: report.sampleRuns,
               runtimeFingerprint: report.runtime?.executableSha256 ?? report.runtime?.productVersion ?? report.runtime?.fileVersion ?? undefined,
-              hardwareFingerprint: report.deviceSummary ?? undefined,
+              hardwareFingerprint: report.hardwareFingerprint ?? undefined,
             }, Date.now(), [
               `backend=${report.backend ?? serverBackend()}`,
               `context=${report.context ?? serverContext()}`,
@@ -377,6 +377,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
               report.memoryAfterMB != null ? `Process working set after suite: ${report.memoryAfterMB} MB` : "Final process memory: unavailable",
               report.peakWorkingSetMB != null ? `Peak sampled working set: ${report.peakWorkingSetMB} MB${report.peakMemoryAboveBaselineMB != null ? ` (+${report.peakMemoryAboveBaselineMB} MB over baseline)` : ""}` : "Peak process memory: unavailable",
               `Runtime: ${report.runtime?.productVersion ?? report.runtime?.fileVersion ?? "version unavailable"} · SHA-256 ${report.runtime?.executableSha256?.slice(0, 16) ?? "unavailable"}`,
+              `GPU devices: ${report.deviceSummary || "not enumerated"}`,
+              `GPU driver identity: ${report.hardwareFingerprint || "unavailable"}`,
               report.note,
             ].join("\n")
           }
@@ -1113,7 +1115,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               <span class="text-11-regular text-v2-text-text-muted">Generation: {result().medianGenerationTokensPerSecond != null ? `${result().medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "not reported"} · RAM after suite: {result().memoryAfterMB != null ? `${result().memoryAfterMB} MB` : "n/a"} · Peak: {result().peakWorkingSetMB != null ? `${result().peakWorkingSetMB} MB` : "n/a"}</span>
               <span class="text-10-regular text-v2-text-text-muted">{assessLocalBenchmarkMemoryPressure(result().peakWorkingSetMB ?? undefined, hardwareProfile().systemRamGB).message}{assessLocalBenchmarkMemoryPressure(result().peakWorkingSetMB ?? undefined, hardwareProfile().systemRamGB).processRamPercent !== undefined ? ` (${assessLocalBenchmarkMemoryPressure(result().peakWorkingSetMB ?? undefined, hardwareProfile().systemRamGB).processRamPercent}% of installed system RAM)` : ""}</span>
               <Show when={result().runtime}><span class="text-10-regular text-v2-text-text-muted">Runtime: {result().runtime?.productVersion ?? result().runtime?.fileVersion ?? "version unavailable"} · SHA-256 {result().runtime?.executableSha256?.slice(0, 16) ?? "unavailable"}</span></Show>
-              <Show when={(result().gpuMemory ?? []).length > 0}><span class="text-10-semibold text-v2-text-text-base">Per-adapter dedicated GPU memory peak</span><For each={result().gpuMemory ?? []}>{(device) => <span class="text-10-regular text-v2-text-text-muted">{device.instance}: {device.dedicatedMB.toFixed(0)} MB</span>}</For><span class="text-10-regular text-v2-text-text-muted">{result().gpuMemorySource}</span></Show>
+              <Show when={(result().gpuMemory ?? []).length > 0}><span class="text-10-semibold text-v2-text-text-base">Per-adapter dedicated GPU memory peak</span><For each={result().gpuMemory ?? []}>{(device) => <span class="text-10-regular text-v2-text-text-muted">{device.instance}: {device.dedicatedMB.toFixed(0)} MB</span>}</For></Show><Show when={result().gpuMemorySource}><span class="text-10-regular text-v2-text-text-muted">GPU memory telemetry: {result().gpuMemorySource}</span></Show>
               <For each={result().promptSummaries ?? []}>{(sample) => <span class="text-10-regular text-v2-text-text-muted">{sample.prompt}: {sample.medianLatencyMs.toFixed(1)} ms median · {sample.medianGenerationTokensPerSecond != null ? `${sample.medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "rate n/a"}</span>}</For>
               <p class="text-10-regular text-v2-text-text-muted">{result().note}</p>
             </div>}
