@@ -6,9 +6,21 @@ export type LocalModelProfile = {
 }
 
 
+export type LocalGpuDeviceReport = {
+  index: number
+  name: string
+  uuid?: string
+  totalVramGB?: number
+  freeVramGB?: number
+  driverVersion: string
+  memorySource: string
+}
+
 export type LocalHardwareReport = {
   profile: LocalModelProfile
   gpuAdapters: { name: string; driverVersion: string }[]
+  gpuDevices: LocalGpuDeviceReport[]
+  gpuDeviceCount: number
   vramSource: string
   vramDetected: boolean
   freeVramGB?: number
@@ -30,6 +42,8 @@ export function parseLocalHardwareReport(
       vramSource?: string
       systemRamGB?: number
       gpuAdapters?: { name?: string; driverVersion?: string }[]
+      gpuDevices?: { index?: number; name?: string; uuid?: string | null; totalVramGB?: number | null; freeVramGB?: number | null; driverVersion?: string; memorySource?: string }[]
+      gpuDeviceCount?: number
       freeVramGB?: number | null
       freeVramSource?: string
       availableRamGB?: number | null
@@ -48,6 +62,16 @@ export function parseLocalHardwareReport(
         name: typeof adapter.name === "string" ? adapter.name : "Unknown adapter",
         driverVersion: typeof adapter.driverVersion === "string" ? adapter.driverVersion : "",
       })) : [],
+      gpuDevices: Array.isArray(value.gpuDevices) ? value.gpuDevices.map((device, index) => ({
+        index: typeof device.index === "number" && Number.isFinite(device.index) ? device.index : index,
+        name: typeof device.name === "string" ? device.name : "Unknown GPU",
+        uuid: typeof device.uuid === "string" ? device.uuid : undefined,
+        totalVramGB: typeof device.totalVramGB === "number" && Number.isFinite(device.totalVramGB) && device.totalVramGB > 0 ? device.totalVramGB : undefined,
+        freeVramGB: typeof device.freeVramGB === "number" && Number.isFinite(device.freeVramGB) && device.freeVramGB >= 0 ? device.freeVramGB : undefined,
+        driverVersion: typeof device.driverVersion === "string" ? device.driverVersion : "",
+        memorySource: typeof device.memorySource === "string" ? device.memorySource : "unavailable",
+      })) : [],
+      gpuDeviceCount: typeof value.gpuDeviceCount === "number" && Number.isFinite(value.gpuDeviceCount) && value.gpuDeviceCount >= 0 ? value.gpuDeviceCount : (Array.isArray(value.gpuDevices) ? value.gpuDevices.length : 0),
       vramSource: typeof value.vramSource === "string" ? value.vramSource : "unavailable",
       vramDetected,
       freeVramGB: typeof value.freeVramGB === "number" && Number.isFinite(value.freeVramGB) && value.freeVramGB >= 0 ? value.freeVramGB : undefined,
