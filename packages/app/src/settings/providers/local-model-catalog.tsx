@@ -412,7 +412,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     setGgufVariants([])
     try {
       const escapedRepo = repo.replace(/'/g, "''")
-      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/8011299a99ab064fbea844662547a540b789c2e1/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) -RepoId '${escapedRepo}' -ListOnly`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/90dce35472773670a8aef0236826ce3a1c33749e/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) -RepoId '${escapedRepo}' -ListOnly`
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodePowerShellCommand(command)}`,
         cwd: props.directory,
@@ -469,7 +469,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const escapedRepo = repo.replace(/'/g, "''")
       const escapedFile = filename.replace(/'/g, "''")
       const args = filename ? `-RepoId '${escapedRepo}' -Filename '${escapedFile}'` : `-RepoId '${escapedRepo}'`
-      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/8011299a99ab064fbea844662547a540b789c2e1/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) ${args}`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/90dce35472773670a8aef0236826ce3a1c33749e/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) ${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
