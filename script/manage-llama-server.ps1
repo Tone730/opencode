@@ -183,7 +183,7 @@ function Get-LocalGpuMemorySnapshot {
   # Windows WDDM counters are vendor-neutral and expose dedicated memory
   # usage per adapter instance for AMD and NVIDIA when the driver publishes them.
   try {
-    $counter = Get-Counter -Counter '\\GPU Adapter Memory(*)\\Dedicated Usage' -ErrorAction Stop
+    $counter = Get-Counter -Counter '\GPU Adapter Memory(*)\Dedicated Usage' -ErrorAction Stop
     return @($counter.CounterSamples | Where-Object { $_.InstanceName } | ForEach-Object {
       [ordered]@{
         instance = [string]$_.InstanceName
@@ -279,7 +279,8 @@ if ($Action -eq "Benchmark") {
         $workingSet = [Math]::Round($processSnapshot.WorkingSet64 / 1MB, 1)
         if ($null -eq $peakMB -or $workingSet -gt $peakMB) { $peakMB = $workingSet }
       } catch { }
-      Update-LocalGpuMemoryPeaks -Peaks $GpuMemoryPeaks\n      return [ordered]@{ response = $parsed; peakWorkingSetMB = $peakMB }
+      Update-LocalGpuMemoryPeaks -Peaks $GpuMemoryPeaks
+      return [ordered]@{ response = $parsed; peakWorkingSetMB = $peakMB }
     } finally {
       if ($response) { $response.Dispose() }
       $content.Dispose()
