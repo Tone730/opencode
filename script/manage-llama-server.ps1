@@ -64,11 +64,17 @@ function Get-RuntimeDevices {
     $rendered = @($lines | ForEach-Object { [string]$_ })
     $summary = if ($rendered.Count) { ($rendered -join " ").Trim() } else { "No device information returned." }
     if ($summary.Length -gt 4000) { $summary = $summary.Substring(0, 4000) }
+    # Only advertise a GPU backend when llama.cpp reports a matching device.
+    $hasCudaDevice = $summary -match "(?i)\\bCUDA[0-9]*\\s*:"
+    $hasVulkanDevice = $summary -match "(?i)\\bVulkan[0-9]*\\s*:"
     return [ordered]@{
       supported = ($code -eq 0)
       exitCode = $code
       output = $rendered
       summary = $summary
+      hasCudaDevice = $hasCudaDevice
+      hasVulkanDevice = $hasVulkanDevice
+      hasGpuDevice = ($hasCudaDevice -or $hasVulkanDevice)
     }
   } catch {
     return [ordered]@{ supported = $false; exitCode = $null; output = @(); summary = $_.Exception.Message }
@@ -207,16 +213,27 @@ if ($Backend -eq "Vulkan" -and $installedBackend -ne "vulkan") {
   throw "Vulkan was requested, but the installed runtime backend is '$installedBackend'. Reinstall the Vulkan runtime or choose Auto/CPU."
 }
 if ($Backend -eq "CPU") { $GpuLayers = 0 }
-if ($Backend -eq "Auto" -and $installedBackend -eq "unknown" -and $GpuLayers -gt 0) {
-  Write-Warning "Runtime backend is unknown. GPU offload will be attempted using the installed binary; set GPU layers to 0 for CPU-only inference."
-}
-Write-Output "RUNTIME_BACKEND|requested=$Backend|installed=$installedBackend|effective=$effectiveBackend|gpuLayers=$GpuLayers"
 $deviceReport = Get-RuntimeDevices
 if ($deviceReport.supported) {
-  Write-Output ("DEVICE_SCAN|supported=true|exitCode=0|output=" + ($deviceReport.summary -replace "[\r\n|]", " "))
+  Write-Output ("DEVICE_SCAN|supported=true|cuda=$($deviceReport.hasCudaDevice)|vulkan=$($deviceReport.hasVulkanDevice)|output=" + ($deviceReport.summary -replace "[\r\n|]", " "))
+  if ($Backend -eq "CUDA" -and -not $deviceReport.hasCudaDevice) {
+    throw "The CUDA runtime is installed, but llama.cpp did not enumerate a CUDA device. Update the NVIDIA driver or select Vulkan/CPU."
+  }
+  if ($Backend -eq "Vulkan" -and -not $deviceReport.hasVulkanDevice) {
+    throw "The Vulkan runtime is installed, but llama.cpp did not enumerate a Vulkan device. Update the GPU driver or select CPU."
+  }
+  if ($Backend -eq "Auto" -and $GpuLayers -gt 0 -and -not $deviceReport.hasGpuDevice) {
+    Write-Warning "No CUDA or Vulkan GPU device was enumerated. Switching to CPU-only inference instead of failing GPU allocation."
+    $GpuLayers = 0
+    $effectiveBackend = "cpu-fallback"
+  }
 } else {
-  Write-Warning "llama.cpp device enumeration was unavailable or returned an error: $($deviceReport.summary)"
+  Write-Warning "llama.cpp device enumeration was unavailable or returned an error: $($deviceReport.summary). Automatic GPU selection remains unverified."
+  if ($Backend -eq "Auto" -and $installedBackend -eq "unknown" -and $GpuLayers -gt 0) {
+    Write-Warning "Runtime backend is unknown; set GPU layers to 0 if startup fails."
+  }
 }
+Write-Output "RUNTIME_BACKEND|requested=$Backend|installed=$installedBackend|effective=$effectiveBackend|gpuLayers=$GpuLayers"
 if ([string]::IsNullOrWhiteSpace($ModelPath)) { throw "Select a downloaded GGUF model first." }
 $expandedModelPath = [Environment]::ExpandEnvironmentVariables($ModelPath)
 $modelFull = [IO.Path]::GetFullPath($expandedModelPath)
