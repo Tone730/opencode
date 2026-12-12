@@ -116,7 +116,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   createEffect(() => { persistLocalInferenceProfiles(savedProfiles()) })
   const [llamaServer, setLlamaServer] = createSignal<{ status: "idle" | "starting" | "running" | "stopping" | "stopped" | "error"; output: string }>({ status: "idle", output: "" })
   const [serverRecovery, setServerRecovery] = createSignal<LocalServerRecovery>()
-  const [benchmarkResult, setBenchmarkResult] = createSignal<{ model: string; backend?: string; context?: number; warmupRuns: number; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null; memoryAfterMB?: number | null; measuredAtUtc: string; note: string; promptSummaries?: { prompt: string; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null }[] }>()
+  const [benchmarkResult, setBenchmarkResult] = createSignal<{ model: string; backend?: string; context?: number; warmupRuns: number; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null; memoryAfterMB?: number | null; peakWorkingSetMB?: number | null; peakMemoryAboveBaselineMB?: number | null; measuredAtUtc: string; note: string; promptSummaries?: { prompt: string; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null }[] }>()
   const [performanceSnapshots, setPerformanceSnapshots] = createSignal<LocalInferencePerformanceSnapshot[]>(loadLocalInferencePerformanceSnapshots())
   createEffect(() => { persistLocalInferencePerformanceSnapshots(performanceSnapshots()) })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
@@ -352,7 +352,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             setBenchmarkResult(report)
             const benchmarkSnapshot = createLocalInferencePerformanceSnapshot(serverModelPath(), {
               generationTokensPerSecond: report.medianGenerationTokensPerSecond ?? undefined,
-              processWorkingSetMB: report.memoryAfterMB ?? undefined,
+              processWorkingSetMB: report.peakWorkingSetMB ?? report.memoryAfterMB ?? undefined,
             }, Date.now(), [
               `backend=${report.backend ?? serverBackend()}`,
               `context=${report.context ?? serverContext()}`,
@@ -368,7 +368,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
               `Warm-ups: ${report.warmupRuns} · Measured samples: ${report.sampleRuns}`,
               `Median request latency: ${report.medianLatencyMs.toFixed(1)} ms`,
               report.medianGenerationTokensPerSecond != null ? `Median generation: ${report.medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "Generation throughput: unavailable",
-              report.memoryAfterMB != null ? `Process working set: ${report.memoryAfterMB} MB` : "Process memory: unavailable",
+              report.memoryAfterMB != null ? `Process working set after suite: ${report.memoryAfterMB} MB` : "Final process memory: unavailable",
+              report.peakWorkingSetMB != null ? `Peak sampled working set: ${report.peakWorkingSetMB} MB${report.peakMemoryAboveBaselineMB != null ? ` (+${report.peakMemoryAboveBaselineMB} MB over baseline)` : ""}` : "Peak process memory: unavailable",
               report.note,
             ].join("\n")
           }
