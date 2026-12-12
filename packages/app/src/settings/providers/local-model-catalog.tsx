@@ -267,7 +267,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     }
   }
 
-  const manageLlamaServer = async (action: "Start" | "Stop" | "Status") => {
+  const manageLlamaServer = async (action: "Start" | "Stop" | "Status" | "Diagnostics") => {
     if (llamaServer().status === "starting" || llamaServer().status === "stopping") return
     if (action === "Start" && !serverModelPath().trim()) {
       showToast({ title: "Choose a GGUF model", description: "Enter the full path of a downloaded model from the inventory above." })
@@ -279,15 +279,15 @@ export function LocalModelCatalog(props: { directory?: string }) {
     const threads = Number(serverThreads())
     const batchSize = Number(serverBatchSize())
     const ubatchSize = Number(serverUbatchSize())
-    if (!Number.isInteger(port) || port < 1024 || port > 65535 || !Number.isInteger(context) || context < 512 || context > 131072 || !Number.isInteger(gpuLayers) || gpuLayers < 0 || gpuLayers > 999 || !Number.isInteger(threads) || threads < 1 || threads > 256 || !Number.isInteger(batchSize) || batchSize < 1 || batchSize > 2048 || !Number.isInteger(ubatchSize) || ubatchSize < 1 || ubatchSize > batchSize) {
+    if (action !== "Diagnostics" && (!Number.isInteger(port) || port < 1024 || port > 65535 || !Number.isInteger(context) || context < 512 || context > 131072 || !Number.isInteger(gpuLayers) || gpuLayers < 0 || gpuLayers > 999 || !Number.isInteger(threads) || threads < 1 || threads > 256 || !Number.isInteger(batchSize) || batchSize < 1 || batchSize > 2048 || !Number.isInteger(ubatchSize) || ubatchSize < 1 || ubatchSize > batchSize)) {
       showToast({ title: "Invalid server settings", description: "Check port, context, GPU layers, CPU threads, batch size, and micro-batch size." })
       return
     }
-    setLlamaServer({ status: action === "Start" ? "starting" : action === "Stop" ? "stopping" : "idle", output: action === "Start" ? "Starting local inference server…" : action === "Stop" ? "Stopping local inference server…" : "Checking server…" })
+    setLlamaServer({ status: action === "Start" ? "starting" : action === "Stop" ? "stopping" : "idle", output: action === "Start" ? "Starting local inference server…" : action === "Stop" ? "Stopping local inference server…" : action === "Diagnostics" ? "Collecting server logs and recovery hints…" : "Checking server…" })
     try {
       const model = serverModelPath().trim().replace(/'/g, "''")
       const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers} -Threads ${threads} -BatchSize ${batchSize} -UbatchSize ${ubatchSize}` : ` -Port ${port}`
-      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/f52f54391caa15d71c15fa08cb3a8055cc1b4633/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/1d88c5db8488f23e1b831413141fab8e6233a987/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
@@ -309,7 +309,31 @@ export function LocalModelCatalog(props: { directory?: string }) {
           if (state.data.exit !== 0) throw new Error(output || `Server manager exited with code ${state.data.exit ?? "unknown"}.`)
           const running = output.includes("RUNNING|")
           const stopped = output.includes("STOPPED") || output.includes("STOP_REQUESTED")
-          setLlamaServer({ status: running ? "running" : stopped ? "stopped" : "idle", output: output.trim() || "Command completed." })
+          let displayOutput = output.trim() || "Command completed."
+          if (action === "Diagnostics") {
+            const reportLine = output.split(/\\r?\\n/).find((line) => line.startsWith("DIAGNOSTICS_JSON:"))
+            if (reportLine) {
+              try {
+                const report = JSON.parse(reportLine.slice("DIAGNOSTICS_JSON:".length)) as { status?: string; pid?: number; port?: number; model?: string; hints?: string[]; stdout?: string[]; stderr?: string[] }
+                displayOutput = [
+                  `Status: ${report.status ?? "unknown"}`,
+                  report.pid ? `PID: ${report.pid}` : "",
+                  report.port ? `Port: ${report.port}` : "",
+                  report.model ? `Model: ${report.model}` : "",
+                  "",
+                  "Recovery suggestions:",
+                  ...(report.hints ?? []).map((hint) => `• ${hint}`),
+                  "",
+                  "Recent server output:",
+                  ...(report.stdout ?? []),
+                  "",
+                  "Recent server errors:",
+                  ...(report.stderr ?? []),
+                ].filter((line) => line !== "").join("\\n")
+              } catch { displayOutput = output.trim() }
+            }
+          }
+          setLlamaServer({ status: running ? "running" : stopped ? "stopped" : "idle", output: displayOutput })
           if (running) showToast({ variant: "success", title: "Local inference server is ready", description: `OpenAI-compatible API: http://127.0.0.1:${port}/v1` })
           if (stopped) showToast({ variant: "success", title: "Local inference server stopped" })
           return
@@ -806,6 +830,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <Button size="normal" variant="primary" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Start")}><Icon name="play" />Start server</Button>
             <Button size="normal" variant="secondary" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Stop")}><Icon name="square" />Stop server</Button>
             <Button size="normal" variant="ghost-muted" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Status")}><Icon name="refresh-cw" />Check status</Button>
+            <Button size="normal" variant="ghost-muted" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Diagnostics")}><Icon name="activity" />Diagnostics</Button>
             <Button size="normal" variant="secondary" disabled={llamaServer().status !== "running"} onClick={() => void registerLocalProvider()}><Icon name="plug" />Register provider</Button>
           </div>
           <Show when={llamaServer().output}>
