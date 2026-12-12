@@ -428,6 +428,9 @@ export type SavedLocalInferenceProfile = {
   port: string
   context: string
   gpuLayers: string
+  threads?: string
+  batchSize?: string
+  ubatchSize?: string
 }
 
 export const localInferenceProfilesStorageKey = "wicked-code.local-inference-profiles.v1"
@@ -465,7 +468,10 @@ export function loadLocalInferenceProfiles(): SavedLocalInferenceProfile[] {
       typeof item.modelPath === "string" &&
       typeof item.port === "string" &&
       typeof item.context === "string" &&
-      typeof item.gpuLayers === "string",
+      typeof item.gpuLayers === "string" &&
+      (item.threads === undefined || typeof item.threads === "string") &&
+      (item.batchSize === undefined || typeof item.batchSize === "string") &&
+      (item.ubatchSize === undefined || typeof item.ubatchSize === "string"),
     )
   } catch {
     return []
