@@ -393,6 +393,13 @@ export function LocalModelCatalog(props: { directory?: string }) {
       throw new Error("Timed out waiting for the local inference server manager.")
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      setServerRecovery(recommendLocalServerRecovery(message, {
+        contextTokens: Number(serverContext()) || 4096,
+        gpuLayers: Number(serverGpuLayers()) || 0,
+        batchSize: Number(serverBatchSize()) || 256,
+        ubatchSize: Number(serverUbatchSize()) || 128,
+        backend: serverBackend(),
+      }))
       setLlamaServer({ status: "error", output: message })
       showToast({ title: "Local inference server failed", description: message })
     }
