@@ -490,7 +490,7 @@ export function recommendLocalServerRecovery(
     "Review the latest stdout and stderr lines before changing settings.",
     "As a diagnostic only, try context " + context + ", GPU layers " + gpuLayers + ", and batch / micro-batch " + batchSize + " / " + ubatchSize + ".",
     "If the model is larger than available VRAM, use explicit partial GPU offload; ensure system RAM has sufficient headroom.",
-  ], retry: { contextTokens: context, gpuLayers, batchSize, ubatchSize } }
+  ], retry: {} }
 }
 export type LocalServerRecommendation = {
   parameterBillions?: number
