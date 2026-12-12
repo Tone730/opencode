@@ -220,6 +220,7 @@ if ($Action -eq "Benchmark") {
   $runtimeProductVersion = $null
   $runtimeSha256 = $null
   $runtimeManifestBackend = $null
+  $hardwareFingerprint = $null
   try {
     $versionInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     $runtimeFileVersion = $versionInfo.FileVersion
@@ -231,6 +232,12 @@ if ($Action -eq "Benchmark") {
       $manifest = Get-Content -LiteralPath $runtimeManifest -Raw | ConvertFrom-Json
       if ($manifest.backend) { $runtimeManifestBackend = [string]$manifest.backend }
     }
+  } catch { }
+  try {
+    $adapterIdentity = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object {
+      "$(([string]$_.Name).Trim())|driver=$(([string]$_.DriverVersion).Trim())"
+    } | Sort-Object)
+    if ($adapterIdentity.Count -gt 0) { $hardwareFingerprint = $adapterIdentity -join "; " }
   } catch { }
   $benchmarkUri = "http://127.0.0.1:$benchmarkPort/v1/completions"
   $promptSuite = @(
@@ -377,6 +384,7 @@ if ($Action -eq "Benchmark") {
       executableSha256 = $runtimeSha256
     }
     deviceSummary = (@($state.devices) -join " | ")
+    hardwareFingerprint = $hardwareFingerprint
     gpuMemory = @($gpuMemoryPeaks.Values | Sort-Object instance)
     gpuMemorySource = if ($gpuMemoryPeaks.Count -gt 0) { "Windows WDDM per-adapter dedicated-memory counters; system-wide usage, not process-attributed" } else { "unavailable (driver counters may be unsupported or disabled)" }
     context = $state.context
