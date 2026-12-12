@@ -332,7 +332,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             const reportLine = output.split(/\r?\n/).find((line) => line.startsWith("DIAGNOSTICS_JSON:"))
             if (reportLine) {
               try {
-                const report = JSON.parse(reportLine.slice("DIAGNOSTICS_JSON:".length)) as { status?: string; pid?: number; port?: number; model?: string; backend?: string; devices?: { supported?: boolean; exitCode?: number | null; summary?: string }; hints?: string[]; stdout?: string[]; stderr?: string[] }
+                const report = JSON.parse(reportLine.slice("DIAGNOSTICS_JSON:".length)) as { status?: string; pid?: number; port?: number; model?: string; backend?: string; devices?: { supported?: boolean; exitCode?: number | null; summary?: string }; telemetry?: { processWorkingSetMB?: number | null; processPrivateMemoryMB?: number | null; processCpuSeconds?: number | null; uptimeSeconds?: number | null; promptTokensPerSecond?: number | null; generationTokensPerSecond?: number | null; metricsAvailable?: boolean; metricSamples?: string[] }; hints?: string[]; stdout?: string[]; stderr?: string[] }
                 displayOutput = [
                   `Status: ${report.status ?? "unknown"}`,
                   report.pid ? `PID: ${report.pid}` : "",
@@ -341,6 +341,13 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   report.backend ? `Runtime backend: ${report.backend}` : "",
                   report.devices ? `Device enumeration: ${report.devices.supported ? "available" : "unavailable"}${report.devices.exitCode === null || report.devices.exitCode === undefined ? "" : ` (exit ${report.devices.exitCode})`}` : "",
                   report.devices?.summary ? `Devices: ${report.devices.summary}` : "",
+                  report.telemetry?.processWorkingSetMB !== null && report.telemetry?.processWorkingSetMB !== undefined ? `Process RAM: ${report.telemetry.processWorkingSetMB} MB working set` : "",
+                  report.telemetry?.processPrivateMemoryMB !== null && report.telemetry?.processPrivateMemoryMB !== undefined ? `Private memory: ${report.telemetry.processPrivateMemoryMB} MB` : "",
+                  report.telemetry?.processCpuSeconds !== null && report.telemetry?.processCpuSeconds !== undefined ? `CPU time: ${report.telemetry.processCpuSeconds}s` : "",
+                  report.telemetry?.uptimeSeconds !== null && report.telemetry?.uptimeSeconds !== undefined ? `Uptime: ${Math.floor(report.telemetry.uptimeSeconds / 60)}m ${report.telemetry.uptimeSeconds % 60}s` : "",
+                  report.telemetry?.promptTokensPerSecond !== null && report.telemetry?.promptTokensPerSecond !== undefined ? `Prompt processing: ${report.telemetry.promptTokensPerSecond.toFixed(2)} tokens/s` : "",
+                  report.telemetry?.generationTokensPerSecond !== null && report.telemetry?.generationTokensPerSecond !== undefined ? `Generation: ${report.telemetry.generationTokensPerSecond.toFixed(2)} tokens/s` : "",
+                  report.telemetry?.metricsAvailable ? "llama.cpp /metrics endpoint: available" : "",
                   "",
                   "Recovery suggestions:",
                   ...(report.hints ?? []).map((hint) => `• ${hint}`),
