@@ -293,7 +293,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     const batchSize = Number(serverBatchSize())
     const ubatchSize = Number(serverUbatchSize())
     const tensorSplit = serverTensorSplit().trim()
-    if (action === "Start" && tensorSplit && !/^\\d+(?:\\.\\d+)?(?:\\s*,\\s*\\d+(?:\\.\\d+)?)+$/.test(tensorSplit)) {
+    if (action === "Start" && tensorSplit && !/^\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?)+$/.test(tensorSplit)) {
       showToast({ title: "Invalid tensor split", description: "Use positive comma-separated ratios, such as 1,1 or 2,1. Leave blank for automatic placement." })
       return
     }
