@@ -362,7 +362,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     if (ggufInventory().status === "loading") return
     setGgufInventory({ status: "loading", output: "Scanning Wicked Code model storage…" })
     try {
-      const command = "$root = Join-Path $env:LOCALAPPDATA 'WickedCode\\models'; if (Test-Path -LiteralPath $root) { $files = @(Get-ChildItem -LiteralPath $root -Filter '*.gguf' -File -Recurse); if ($files.Count -eq 0) { 'No downloaded GGUF models yet.' }; foreach ($file in $files) { $stream = $null; $reader = $null; $valid = $false; try { if ($file.Length -ge 24) { $stream = [IO.File]::OpenRead($file.FullName); $reader = [IO.BinaryReader]::new($stream); $magic = [Text.Encoding]::ASCII.GetString($reader.ReadBytes(4)); $version = $reader.ReadUInt32(); $tensors = $reader.ReadUInt64(); $metadata = $reader.ReadUInt64(); $valid = ($magic -ceq 'GGUF' -and $version -ge 2 -and $version -le 3 -and $tensors -gt 0 -and $metadata -gt 0) } } catch { $valid = $false } finally { if ($reader) { $reader.Dispose() } elseif ($stream) { $stream.Dispose() } }; '{0}|{1:N2} GB|{2}|{3}' -f $file.FullName, ($file.Length / 1GB), $(if ($valid) { 'HEADER_OK' } else { 'INVALID_HEADER' }), $(if (Test-Path -LiteralPath ($file.FullName + '.wicked-model.json')) { 'METADATA_OK' } else { 'NO_METADATA' }) } } } else { 'No downloaded GGUF models yet.' }"
+      const command = "$root = Join-Path $env:LOCALAPPDATA 'WickedCode\\models'; if (Test-Path -LiteralPath $root) { $files = @(Get-ChildItem -LiteralPath $root -Filter '*.gguf' -File -Recurse); $totalBytes = [long]0; $validCount = 0; $invalidCount = 0; $missingMetadata = 0; foreach ($file in $files) { $totalBytes += $file.Length; $stream = $null; $reader = $null; $valid = $false; try { if ($file.Length -ge 24) { $stream = [IO.File]::OpenRead($file.FullName); $reader = [IO.BinaryReader]::new($stream); $magic = [Text.Encoding]::ASCII.GetString($reader.ReadBytes(4)); $version = $reader.ReadUInt32(); $tensors = $reader.ReadUInt64(); $metadata = $reader.ReadUInt64(); $valid = ($magic -ceq 'GGUF' -and $version -ge 2 -and $version -le 3 -and $tensors -gt 0 -and $metadata -gt 0) } } catch { $valid = $false } finally { if ($reader) { $reader.Dispose() } elseif ($stream) { $stream.Dispose() } }; $sidecar = $file.FullName + '.wicked-model.json'; $metadataState = 'METADATA_OK'; if (-not (Test-Path -LiteralPath $sidecar -PathType Leaf)) { $metadataState = 'NO_METADATA'; $missingMetadata++ } else { try { $null = Get-Content -LiteralPath $sidecar -Raw | ConvertFrom-Json -ErrorAction Stop } catch { $metadataState = 'METADATA_INVALID'; $missingMetadata++ } }; if ($valid) { $validCount++ } else { $invalidCount++ }; '{0}|{1:N2} GB|{2}|{3}' -f $file.FullName, ($file.Length / 1GB), $(if ($valid) { 'HEADER_OK' } else { 'INVALID_HEADER' }), $metadataState }; if ($files.Count -eq 0) { 'No downloaded GGUF models yet.' } else { 'STORAGE|{0:N2} GB total|{1} models|{2} valid|{3} invalid|{4} metadata needing repair' -f ($totalBytes / 1GB), $files.Count, $validCount, $invalidCount, $missingMetadata } } } else { 'No downloaded GGUF models yet.' }"
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
@@ -399,6 +399,46 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const message = error instanceof Error ? error.message : String(error)
       setGgufInventory({ status: "error", output: message })
       showToast({ title: "Could not scan GGUF models", description: message })
+    }
+  }
+
+  const repairSelectedGgufMetadata = async () => {
+    const selected = serverModelPath().trim()
+    if (!selected) {
+      showToast({ title: "Choose a model first", description: "Select a downloaded GGUF model from the inventory." })
+      return
+    }
+    if (!window.confirm(`Validate this GGUF and rebuild its missing or invalid metadata sidecar?\n\n${selected}\n\nThe model file itself will not be changed.`)) return
+    try {
+      const escapedPath = selected.replace(/'/g, "''")
+      const command = `$rootPath = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'WickedCode\\models')).TrimEnd([IO.Path]::DirectorySeparatorChar); if (-not (Test-Path -LiteralPath $rootPath -PathType Container)) { throw 'Wicked Code model storage does not exist.' }; $rootItem = Get-Item -LiteralPath $rootPath -Force; if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Refusing to access linked model storage.' }; $root = $rootPath + [IO.Path]::DirectorySeparatorChar; $candidate = [IO.Path]::GetFullPath('${escapedPath}'); if (-not $candidate.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or -not $candidate.EndsWith('.gguf', [StringComparison]::OrdinalIgnoreCase)) { throw 'Selected path is outside model storage or is not a GGUF file.' }; $item = Get-Item -LiteralPath $candidate -Force -ErrorAction Stop; if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or $item.Length -lt 24) { throw 'Model is linked or too small to contain a GGUF header.' }; $walk = Split-Path -Parent $candidate; while ($walk.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { $dir = Get-Item -LiteralPath $walk -Force; if (($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Refusing to traverse linked model directories.' }; $parent = Split-Path -Parent $walk; if ($parent -eq $walk) { break }; $walk = $parent }; $stream = [IO.File]::OpenRead($candidate); $reader = $null; try { $reader = [IO.BinaryReader]::new($stream); $magic = [Text.Encoding]::ASCII.GetString($reader.ReadBytes(4)); $version = $reader.ReadUInt32(); $tensors = $reader.ReadUInt64(); $metadataCount = $reader.ReadUInt64() } finally { if ($reader) { $reader.Dispose() } else { $stream.Dispose() } }; if ($magic -cne 'GGUF' -or $version -lt 2 -or $version -gt 3 -or $tensors -eq 0 -or $tensors -gt 1000000 -or $metadataCount -eq 0 -or $metadataCount -gt 1000000) { throw 'GGUF header validation failed; metadata was not changed.' }; $sidecar = $candidate + '.wicked-model.json'; if (Test-Path -LiteralPath $sidecar -PathType Leaf) { try { $existing = Get-Content -LiteralPath $sidecar -Raw | ConvertFrom-Json -ErrorAction Stop; if ($existing.sha256 -and $existing.size_bytes -eq $item.Length) { $actualHash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant(); if ([string]$existing.sha256 -ceq $actualHash) { 'Metadata is already valid and matches the model SHA256.'; exit 0 } } } catch { }; $backup = $sidecar + '.invalid-' + [DateTime]::UtcNow.ToString('yyyyMMddHHmmssfff'); Move-Item -LiteralPath $sidecar -Destination $backup -ErrorAction Stop }; $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant(); $relative = $candidate.Substring($root.Length); $parts = $relative -split '[\\\\/]'; $repoHint = if ($parts.Count -gt 1) { $parts[0] } else { 'unknown-local-source' }; $metadata = [ordered]@{ repo_id = $repoHint; filename = $item.Name; revision = 'unknown-repaired'; metadata_repaired_at_utc = [DateTime]::UtcNow.ToString('o'); metadata_provenance = 'locally reconstructed; upstream revision not verified'; size_bytes = $item.Length; sha256 = $hash; model_url = ''; file_url = '' }; $metadata | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $sidecar -Encoding UTF8; 'Rebuilt metadata sidecar without modifying the GGUF. SHA256: ' + $hash`
+      const created = await server.api.shell.create({
+        command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodePowerShellCommand(command)}`,
+        cwd: props.directory,
+        location: location(),
+        timeout: 120_000,
+        metadata: { purpose: "wicked-code-repair-gguf-metadata" },
+      })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 240; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id: created.data.id, location: location() }),
+          server.api.shell.output({ id: created.data.id, location: location(), cursor, limit: 8_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || "Metadata repair failed.")
+          showToast({ variant: "success", title: "GGUF metadata checked", description: output.trim() })
+          await refreshGgufInventory()
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+      throw new Error("Timed out while hashing the model for metadata repair.")
+    } catch (error) {
+      showToast({ title: "Could not repair GGUF metadata", description: error instanceof Error ? error.message : String(error) })
     }
   }
 
@@ -845,6 +885,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
               </select>
             </label>
           </Show>
+          <Button size="normal" variant="secondary" disabled={!serverModelPath().trim() || ggufInventory().status === "loading"} onClick={() => void repairSelectedGgufMetadata()}>
+            <Icon name="file-check" />Validate / repair metadata
+          </Button>
           <Button size="normal" variant="danger" disabled={!serverModelPath().trim() || ggufInventory().status === "loading" || llamaServer().status === "running" || llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void removeSelectedGgufModel()}>
             <Icon name="trash-2" />Remove selected model
           </Button>
