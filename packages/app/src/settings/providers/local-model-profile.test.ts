@@ -275,6 +275,25 @@ test("configuration recommendations compare only the same model and shared throu
   })
 })
 
+test("benchmark recommendations never mix repeatable benchmark runs with diagnostics telemetry", async () => {
+  const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
+  const snapshots = [
+    { model: "qwen.gguf", configuration: "context=4096", capturedAt: 1, source: "benchmark" as const, generationTokensPerSecond: 22 },
+    { model: "qwen.gguf", configuration: "context=8192", capturedAt: 2, source: "diagnostics" as const, generationTokensPerSecond: 90 },
+  ]
+  expect(recommendLocalInferenceConfiguration(snapshots, "qwen.gguf")).toBeUndefined()
+  const withSecondBenchmark = [
+    ...snapshots,
+    { model: "qwen.gguf", configuration: "context=2048", capturedAt: 3, source: "benchmark" as const, generationTokensPerSecond: 28 },
+  ]
+  expect(recommendLocalInferenceConfiguration(withSecondBenchmark, "qwen.gguf")).toMatchObject({
+    metric: "generation",
+    best: { configuration: "context=2048", generationTokensPerSecond: 28 },
+    slowest: { configuration: "context=4096", generationTokensPerSecond: 22 },
+    comparedConfigurations: 2,
+  })
+})
+
 test("configuration recommendations require two comparable configured measurements", async () => {
   const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
   expect(recommendLocalInferenceConfiguration([
