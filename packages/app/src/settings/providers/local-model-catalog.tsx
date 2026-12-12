@@ -414,12 +414,12 @@ export function LocalModelCatalog(props: { directory?: string }) {
               } catch { displayOutput = output.trim() }
             }
           }
-          setLlamaServer({ status: running ? "running" : stopped ? "stopped" : "idle", output: displayOutput })
+          setLlamaServer({ status: action === "Benchmark" ? "running" : running ? "running" : stopped ? "stopped" : "idle", output: displayOutput })
           if (running) showToast({ variant: "success", title: "Local inference server is ready", description: `OpenAI-compatible API: http://127.0.0.1:${port}/v1` })
           if (stopped) showToast({ variant: "success", title: "Local inference server stopped" })
           return
         }
-        setLlamaServer({ status: action === "Start" ? "starting" : "stopping", output: output || "Working…" })
+        setLlamaServer({ status: action === "Start" ? "starting" : action === "Benchmark" ? "running" : "stopping", output: output || "Working…" })
         await new Promise((resolve) => setTimeout(resolve, 500))
       }
       throw new Error("Timed out waiting for the local inference server manager.")
