@@ -213,5 +213,7 @@ test("startup recovery distinguishes backend, invalid model, port, and unknown f
   expect(recommendLocalServerRecovery("Vulkan device initialization failed", current).kind).toBe("gpu-backend")
   expect(recommendLocalServerRecovery("GGUF validation failed: invalid file signature", current).kind).toBe("model-format")
   expect(recommendLocalServerRecovery("address already in use", current).kind).toBe("port-conflict")
-  expect(recommendLocalServerRecovery("unexpected exit", current).kind).toBe("unknown")
+  const unknown = recommendLocalServerRecovery("unexpected exit", current)
+  expect(unknown.kind).toBe("unknown")
+  expect(unknown.retry).toEqual({})
 })
