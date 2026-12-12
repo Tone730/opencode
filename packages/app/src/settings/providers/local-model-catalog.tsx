@@ -150,7 +150,11 @@ export function LocalModelCatalog(props: { directory?: string }) {
 
   const selectedVariantAssessment = () => {
     const selected = ggufVariants().find((variant) => variant.filename === ggufFilename())
-    return selected ? assessLocalModelVariant(selected.sizeBytes, standaloneProfile()) : undefined
+    return selected ? assessLocalModelVariant(selected.sizeBytes, standaloneProfile(), {
+      filename: selected.filename,
+      metadata: { architecture: metadata().architecture, contextLength: metadata().contextLength },
+      contextTokens: Number(serverContext()),
+    }) : undefined
   }
 
 
@@ -843,6 +847,17 @@ export function LocalModelCatalog(props: { directory?: string }) {
                     <span class="text-11-regular text-v2-text-text-muted">{assessment().estimatedRuntimeGB ? `~${assessment().estimatedRuntimeGB.toFixed(1)} GB estimated runtime memory` : "No file size metadata"}</span>
                   </div>
                   <p class="text-11-regular text-v2-text-text-muted">{assessment().description}</p>
+                  <div class="flex flex-wrap gap-1">
+                    <Badge>{assessment().recommendedBackend} preferred backend</Badge>
+                    <Badge>{assessment().architectureSupport === "known" ? "Known architecture" : assessment().architectureSupport === "unverified" ? "Architecture needs verification" : "Architecture unavailable"}</Badge>
+                    <Show when={assessment().quantization}><Badge>{assessment().quantization}</Badge></Show>
+                    <Show when={assessment().estimatedKvCacheGB !== undefined}><Badge>KV cache ~{assessment().estimatedKvCacheGB!.toFixed(2)} GB</Badge></Show>
+                  </div>
+                  <Show when={assessment().warnings.length > 0}>
+                    <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted">
+                      <For each={assessment().warnings}>{(warning) => <li>{warning}</li>}</For>
+                    </ul>
+                  </Show>
                   <Show when={!ggufVariants().find((variant) => variant.filename === ggufFilename())?.quantizationKnown}><p class="text-11-regular text-v2-text-text-muted">Quantization could not be identified from this filename. Confirm the model card and quantization manually before downloading.</p></Show>
                   <Show when={assessment().status === "not-recommended"}><Badge color="warning">Not recommended for detected memory</Badge></Show>
                   <p class="text-11-regular text-v2-text-text-muted">Budget after desktop headroom: {assessment().availableVramGB.toFixed(1)} GB VRAM + {assessment().availableSystemRamGB.toFixed(1)} GB system RAM. Estimates are conservative guidance, not a load guarantee.</p>
