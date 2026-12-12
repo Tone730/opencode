@@ -195,8 +195,52 @@ if ($Action -eq "Benchmark") {
     [ordered]@{ id = "reasoning"; prompt = "A job takes 8 minutes on one worker. Four independent identical jobs run concurrently on four workers with no overhead. Explain the total elapsed time in one sentence." },
     [ordered]@{ id = "structured"; prompt = "Return a JSON object with keys name, language, and features. Use name Wicked Code, language TypeScript, and features as an array containing local inference and profiling. Return valid JSON only." }
   )
+  # Poll the local server process while each request is in flight so short-lived
+  # working-set spikes are not hidden by before/after-only snapshots.
+  Add-Type -AssemblyName System.Net.Http
+  function Invoke-LocalBenchmarkRequest {
+    param([string]$Uri, [string]$Body, [int]$ProcessId)
+    $client = [System.Net.Http.HttpClient]::new()
+    $client.Timeout = [TimeSpan]::FromSeconds(0)
+    $content = [System.Net.Http.StringContent]::new($Body, [Text.Encoding]::UTF8, "application/json")
+    $cancellation = [System.Threading.CancellationTokenSource]::new()
+    $cancellation.CancelAfter([TimeSpan]::FromSeconds(180))
+    $response = $null
+    $peakMB = $null
+    try {
+      $task = $client.PostAsync($Uri, $content, $cancellation.Token)
+      while (-not $task.IsCompleted) {
+        try {
+          $processSnapshot = Get-Process -Id $ProcessId -ErrorAction Stop
+          $processSnapshot.Refresh()
+          $workingSet = [Math]::Round($processSnapshot.WorkingSet64 / 1MB, 1)
+          if ($null -eq $peakMB -or $workingSet -gt $peakMB) { $peakMB = $workingSet }
+        } catch { }
+        Start-Sleep -Milliseconds 200
+      }
+      $response = $task.GetAwaiter().GetResult()
+      if (-not $response.IsSuccessStatusCode) {
+        throw "HTTP $([int]$response.StatusCode) $($response.ReasonPhrase)"
+      }
+      $responseText = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+      try { $parsed = $responseText | ConvertFrom-Json } catch { throw "The local server returned invalid JSON: $($_.Exception.Message)" }
+      try {
+        $processSnapshot = Get-Process -Id $ProcessId -ErrorAction Stop
+        $processSnapshot.Refresh()
+        $workingSet = [Math]::Round($processSnapshot.WorkingSet64 / 1MB, 1)
+        if ($null -eq $peakMB -or $workingSet -gt $peakMB) { $peakMB = $workingSet }
+      } catch { }
+      return [ordered]@{ response = $parsed; peakWorkingSetMB = $peakMB }
+    } finally {
+      if ($response) { $response.Dispose() }
+      $content.Dispose()
+      $cancellation.Dispose()
+      $client.Dispose()
+    }
+  }
   $beforeMemoryMB = $null
   try { $beforeMemoryMB = [Math]::Round((Get-Process -Id ([int]$state.pid) -ErrorAction Stop).WorkingSet64 / 1MB, 1) } catch { }
+  $peakMemoryMB = $beforeMemoryMB
   $samples = @()
   $warmupsCompleted = 0
   $promptSummaries = @()
@@ -206,7 +250,10 @@ if ($Action -eq "Benchmark") {
     for ($run = 0; $run -lt ($WarmupRuns + $SampleRuns); $run++) {
       $timer = [System.Diagnostics.Stopwatch]::StartNew()
       try {
-        $response = Invoke-RestMethod -Method Post -Uri $benchmarkUri -ContentType "application/json" -Body $requestBody -TimeoutSec 180
+        $requestResult = Invoke-LocalBenchmarkRequest -Uri $benchmarkUri -Body $requestBody -ProcessId ([int]$state.pid)
+        $response = $requestResult.response
+        $samplePeakMemoryMB = $requestResult.peakWorkingSetMB
+        if ($null -ne $samplePeakMemoryMB -and ($null -eq $peakMemoryMB -or $samplePeakMemoryMB -gt $peakMemoryMB)) { $peakMemoryMB = $samplePeakMemoryMB }
       } catch {
         throw "Local benchmark request failed for prompt '$($promptCase.id)', run $($run + 1). Confirm the server is healthy and supports the OpenAI-compatible /v1/completions endpoint. Details: $($_.Exception.Message)"
       } finally {
@@ -241,6 +288,7 @@ if ($Action -eq "Benchmark") {
         latencyMs = [Math]::Round($timer.Elapsed.TotalMilliseconds, 1)
         completionTokens = if ($null -ne $completionTokens) { [int]$completionTokens } else { $null }
         generationTokensPerSecond = $tokensPerSecond
+        peakWorkingSetMB = $samplePeakMemoryMB
         rateSource = $rateSource
       }
       $promptSamples += $sample
@@ -282,6 +330,8 @@ if ($Action -eq "Benchmark") {
     memoryBeforeMB = $beforeMemoryMB
     memoryAfterMB = $afterMemoryMB
     memoryDeltaMB = if ($null -ne $beforeMemoryMB -and $null -ne $afterMemoryMB) { [Math]::Round($afterMemoryMB - $beforeMemoryMB, 1) } else { $null }
+    peakWorkingSetMB = $peakMemoryMB
+    peakMemoryAboveBaselineMB = if ($null -ne $beforeMemoryMB -and $null -ne $peakMemoryMB) { [Math]::Round($peakMemoryMB - $beforeMemoryMB, 1) } else { $null }
     promptSummaries = $promptSummaries
     samples = $samples
     measuredAtUtc = [DateTime]::UtcNow.ToString("o")
