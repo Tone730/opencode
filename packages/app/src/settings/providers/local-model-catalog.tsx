@@ -127,6 +127,10 @@ export function LocalModelCatalog(props: { directory?: string }) {
       freeVramGB: freeVramGB(),
       availableRamGB: availableRamGB(),
       requestedContext: Number(serverContext()) || standaloneDefaults.contextTokens,
+      ggufMetadata: ggufModelMetadata() ? {
+        architecture: ggufModelMetadata()!.architecture,
+        contextLength: ggufModelMetadata()!.contextLength,
+      } : undefined,
     })
   }
   const applyInferencePlan = () => {
