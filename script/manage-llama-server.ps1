@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet("Start", "Stop", "Status", "Diagnostics")]
+  [ValidateSet("Start", "Stop", "Status", "Diagnostics", "Benchmark")]
   [string]$Action,
   [string]$ModelPath,
   [int]$Port = 12345,
@@ -11,7 +11,9 @@ param(
   [int]$UbatchSize = 128,
   [ValidateSet("Auto", "CUDA", "Vulkan", "CPU")]
   [string]$Backend = "Auto",
-  [string]$TensorSplit = ""
+  [string]$TensorSplit = "",
+  [int]$WarmupRuns = 1,
+  [int]$SampleRuns = 3
 )
 
 $ErrorActionPreference = "Stop"
@@ -175,6 +177,93 @@ function Get-LocalServerTelemetry {
     } catch { }
   }
   return $telemetry
+}
+
+if ($Action -eq "Benchmark") {
+  if ($WarmupRuns -lt 0 -or $WarmupRuns -gt 3) { throw "Warm-up runs must be between 0 and 3." }
+  if ($SampleRuns -lt 2 -or $SampleRuns -gt 10) { throw "Benchmark sample runs must be between 2 and 10." }
+  if (-not $state -or -not $state.pid -or -not $state.port) { throw "Start the Wicked Code local inference server before benchmarking." }
+  $benchmarkProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
+  $ownsRuntime = $benchmarkProcess -and $benchmarkProcess.ExecutablePath -and ([IO.Path]::GetFullPath($benchmarkProcess.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))
+  if (-not $ownsRuntime -or -not (Test-ServerHealth -CheckPort ([int]$state.port) -ExpectedProcessId ([int]$state.pid))) {
+    throw "The recorded local server is not healthy or does not belong to Wicked Code. Run Diagnostics and restart it before benchmarking."
+  }
+  $benchmarkPort = [int]$state.port
+  $benchmarkUri = "http://127.0.0.1:$benchmarkPort/v1/completions"
+  $benchmarkPrompt = "Write a concise Python function that validates a list of integers, removes duplicates while preserving order, and includes a short docstring. Return code only."
+  $requestBody = @{ model = "wicked-local"; prompt = $benchmarkPrompt; max_tokens = 96; temperature = 0; stream = $false } | ConvertTo-Json -Depth 4
+  $beforeMemoryMB = $null
+  try { $beforeMemoryMB = [Math]::Round((Get-Process -Id ([int]$state.pid) -ErrorAction Stop).WorkingSet64 / 1MB, 1) } catch { }
+  $samples = @()
+  $warmupsCompleted = 0
+  for ($run = 0; $run -lt ($WarmupRuns + $SampleRuns); $run++) {
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+      $response = Invoke-RestMethod -Method Post -Uri $benchmarkUri -ContentType "application/json" -Body $requestBody -TimeoutSec 180
+    } catch {
+      throw "Local benchmark request failed on run $($run + 1). Confirm the server is healthy and supports the OpenAI-compatible /v1/completions endpoint. Details: $($_.Exception.Message)"
+    } finally {
+      $timer.Stop()
+    }
+    if ($run -lt $WarmupRuns) {
+      $warmupsCompleted++
+      continue
+    }
+    $completionTokens = $null
+    if ($response.usage -and $null -ne $response.usage.completion_tokens) { $completionTokens = [double]$response.usage.completion_tokens }
+    $generationTokens = $null
+    $generationMs = $null
+    if ($response.timings) {
+      if ($null -ne $response.timings.predicted_n) { $generationTokens = [double]$response.timings.predicted_n }
+      if ($null -ne $response.timings.predicted_ms) { $generationMs = [double]$response.timings.predicted_ms }
+    }
+    if (($null -eq $generationTokens -or $generationTokens -le 0) -and $null -ne $completionTokens) { $generationTokens = $completionTokens }
+    $tokensPerSecond = $null
+    $rateSource = "wall-clock"
+    if ($null -ne $generationTokens -and $generationTokens -gt 0) {
+      if ($null -ne $generationMs -and $generationMs -gt 0) {
+        $tokensPerSecond = [Math]::Round(($generationTokens / $generationMs) * 1000, 2)
+        $rateSource = "llama.cpp generation timing"
+      } elseif ($timer.Elapsed.TotalSeconds -gt 0) {
+        $tokensPerSecond = [Math]::Round($generationTokens / $timer.Elapsed.TotalSeconds, 2)
+      }
+    }
+    $samples += [ordered]@{
+      run = $samples.Count + 1
+      latencyMs = [Math]::Round($timer.Elapsed.TotalMilliseconds, 1)
+      completionTokens = if ($null -ne $completionTokens) { [int]$completionTokens } else { $null }
+      generationTokensPerSecond = $tokensPerSecond
+      rateSource = $rateSource
+    }
+  }
+  $afterMemoryMB = $null
+  try { $afterMemoryMB = [Math]::Round((Get-Process -Id ([int]$state.pid) -ErrorAction Stop).WorkingSet64 / 1MB, 1) } catch { }
+  $latencies = @($samples | ForEach-Object { [double]$_.latencyMs } | Sort-Object)
+  $medianLatencyMs = if ($latencies.Count % 2 -eq 1) { $latencies[[int][Math]::Floor($latencies.Count / 2)] } else { ($latencies[$latencies.Count / 2 - 1] + $latencies[$latencies.Count / 2]) / 2 }
+  $rates = @($samples | Where-Object { $null -ne $_.generationTokensPerSecond } | ForEach-Object { [double]$_.generationTokensPerSecond } | Sort-Object)
+  $medianTokensPerSecond = $null
+  if ($rates.Count -gt 0) {
+    $medianTokensPerSecond = if ($rates.Count % 2 -eq 1) { $rates[[int][Math]::Floor($rates.Count / 2)] } else { [Math]::Round(($rates[$rates.Count / 2 - 1] + $rates[$rates.Count / 2]) / 2, 2) }
+  }
+  $report = [ordered]@{
+    model = [IO.Path]::GetFileName([string]$state.model)
+    backend = $state.backend
+    context = $state.context
+    gpuLayers = $state.gpuLayers
+    port = $benchmarkPort
+    warmupRuns = $warmupsCompleted
+    sampleRuns = $samples.Count
+    medianLatencyMs = [Math]::Round([double]$medianLatencyMs, 1)
+    medianGenerationTokensPerSecond = $medianTokensPerSecond
+    memoryBeforeMB = $beforeMemoryMB
+    memoryAfterMB = $afterMemoryMB
+    memoryDeltaMB = if ($null -ne $beforeMemoryMB -and $null -ne $afterMemoryMB) { [Math]::Round($afterMemoryMB - $beforeMemoryMB, 1) } else { $null }
+    samples = $samples
+    measuredAtUtc = [DateTime]::UtcNow.ToString("o")
+    note = "Single local prompt; compare only the same model, prompt, runtime build, and hardware. Wall-clock rates include request overhead when llama.cpp timing is unavailable."
+  }
+  Write-Output ("BENCHMARK_JSON:" + ($report | ConvertTo-Json -Depth 6 -Compress))
+  exit 0
 }
 
 if ($Action -eq "Diagnostics") {
