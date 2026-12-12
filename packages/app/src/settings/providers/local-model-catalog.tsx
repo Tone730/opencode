@@ -116,7 +116,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   createEffect(() => { persistLocalInferenceProfiles(savedProfiles()) })
   const [llamaServer, setLlamaServer] = createSignal<{ status: "idle" | "starting" | "running" | "stopping" | "stopped" | "error"; output: string }>({ status: "idle", output: "" })
   const [serverRecovery, setServerRecovery] = createSignal<LocalServerRecovery>()
-  const [benchmarkResult, setBenchmarkResult] = createSignal<{ model: string; backend?: string; context?: number; warmupRuns: number; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null; memoryAfterMB?: number | null; measuredAtUtc: string; note: string }>()
+  const [benchmarkResult, setBenchmarkResult] = createSignal<{ model: string; backend?: string; context?: number; warmupRuns: number; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null; memoryAfterMB?: number | null; measuredAtUtc: string; note: string; promptSummaries?: { prompt: string; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null }[] }>()
   const [performanceSnapshots, setPerformanceSnapshots] = createSignal<LocalInferencePerformanceSnapshot[]>(loadLocalInferencePerformanceSnapshots())
   createEffect(() => { persistLocalInferencePerformanceSnapshots(performanceSnapshots()) })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
@@ -322,18 +322,18 @@ export function LocalModelCatalog(props: { directory?: string }) {
     try {
       const model = serverModelPath().trim().replace(/'/g, "''")
       const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers} -Backend ${serverBackend()}${tensorSplit ? ` -TensorSplit '${tensorSplit}'` : ""} -Threads ${threads} -BatchSize ${batchSize} -UbatchSize ${ubatchSize}` : action === "Benchmark" ? ` -Port ${port} -WarmupRuns 1 -SampleRuns 3` : ` -Port ${port}`
-      const command = `if ('${action}' -eq 'Start') { $scriptRoot = Join-Path $env:LOCALAPPDATA 'WickedCode\\scripts'; New-Item -ItemType Directory -Force -Path $scriptRoot | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/83ba27f0e9db83356b2498d142206e5f6c3027ed/script/inspect-gguf.ps1' -OutFile (Join-Path $scriptRoot 'inspect-gguf.ps1') }; $source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/41d872f089395b1a79fd8f9974a729e7e021d817/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
+      const command = `if ('${action}' -eq 'Start') { $scriptRoot = Join-Path $env:LOCALAPPDATA 'WickedCode\\scripts'; New-Item -ItemType Directory -Force -Path $scriptRoot | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/83ba27f0e9db83356b2498d142206e5f6c3027ed/script/inspect-gguf.ps1' -OutFile (Join-Path $scriptRoot 'inspect-gguf.ps1') }; $source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/e69b465c7728dadb2476ae387ea465b80386843d/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
         cwd: props.directory,
         location: location(),
-        timeout: action === "Start" ? 90_000 : action === "Benchmark" ? 240_000 : 20_000,
+        timeout: action === "Start" ? 90_000 : action === "Benchmark" ? 480_000 : 20_000,
         metadata: { purpose: "wicked-code-llama-server", action },
       })
       let cursor = 0
       let output = ""
-      for (let attempt = 0; attempt < (action === "Benchmark" ? 500 : 100); attempt++) {
+      for (let attempt = 0; attempt < (action === "Benchmark" ? 1000 : 100); attempt++) {
         const [state, page] = await Promise.all([
           server.api.shell.get({ id: created.data.id, location: location() }),
           server.api.shell.output({ id: created.data.id, location: location(), cursor, limit: 24_000 }),
@@ -1091,7 +1091,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <Button size="normal" variant="primary" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Start")}><Icon name="play" />Start server</Button>
             <Button size="normal" variant="secondary" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Stop")}><Icon name="square" />Stop server</Button>
             <Button size="normal" variant="ghost-muted" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Status")}><Icon name="refresh-cw" />Check status</Button>
-            <Button size="normal" variant="ghost-muted" disabled={llamaServer().status !== "running"} onClick={() => void manageLlamaServer("Benchmark")}><Icon name="gauge" />Benchmark (1 + 3 runs)</Button>
+            <Button size="normal" variant="ghost-muted" disabled={llamaServer().status !== "running"} onClick={() => void manageLlamaServer("Benchmark")}><Icon name="gauge" />Benchmark (3 prompts · 1 + 3 each)</Button>
             <Button size="normal" variant="ghost-muted" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Diagnostics")}><Icon name="activity" />Diagnostics</Button>
             <Show when={serverRecovery() && Object.keys(serverRecovery()!.retry).length > 0}>
               <Button size="normal" variant="secondary" onClick={applyServerRecovery}><Icon name="wrench" />Apply recovery settings</Button>
@@ -1103,6 +1103,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               <span class="text-11-semibold text-v2-text-text-base">Latest repeatable benchmark · {result().model}</span>
               <span class="text-11-regular text-v2-text-text-muted">Median request latency: {result().medianLatencyMs.toFixed(1)} ms · {result().sampleRuns} samples after {result().warmupRuns} warm-up</span>
               <span class="text-11-regular text-v2-text-text-muted">Generation: {result().medianGenerationTokensPerSecond != null ? `${result().medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "not reported"} · RAM: {result().memoryAfterMB != null ? `${result().memoryAfterMB} MB` : "n/a"}</span>
+              <For each={result().promptSummaries ?? []}>{(sample) => <span class="text-10-regular text-v2-text-text-muted">{sample.prompt}: {sample.medianLatencyMs.toFixed(1)} ms median · {sample.medianGenerationTokensPerSecond != null ? `${sample.medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "rate n/a"}</span>}</For>
               <p class="text-10-regular text-v2-text-text-muted">{result().note}</p>
             </div>}
           </Show>
