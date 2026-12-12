@@ -72,10 +72,10 @@ test("model-aware server settings choose conservative offload for constrained ha
 test("saved inference profiles replace case-insensitive names and can be removed", () => {
   const initial = [{ name: "AMD Daily", modelPath: "a.gguf", port: "12345", context: "4096", gpuLayers: "99" }]
   const updated = upsertLocalInferenceProfile(initial, {
-    name: "amd daily", modelPath: "b.gguf", port: "12346", context: "2048", gpuLayers: "48",
+    name: "amd daily", modelPath: "b.gguf", port: "12346", context: "2048", gpuLayers: "48", threads: "8", batchSize: "256", ubatchSize: "128",
   })
   expect(updated).toHaveLength(1)
-  expect(updated[0]).toMatchObject({ name: "amd daily", modelPath: "b.gguf", port: "12346" })
+  expect(updated[0]).toMatchObject({ name: "amd daily", modelPath: "b.gguf", port: "12346", threads: "8", batchSize: "256", ubatchSize: "128" })
   expect(removeLocalInferenceProfile(updated, "AMD DAILY")).toEqual([])
 })
 
