@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet("Start", "Stop", "Status")]
+  [ValidateSet("Start", "Stop", "Status", "Diagnostics")]
   [string]$Action,
   [string]$ModelPath,
   [int]$Port = 12345,
@@ -51,6 +51,50 @@ if ($UbatchSize -lt 1 -or $UbatchSize -gt $BatchSize) { throw "Micro-batch size 
 
 New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
 $state = Get-ServerState
+
+if ($Action -eq "Diagnostics") {
+  $process = $null
+  $healthy = $false
+  if ($state -and $state.pid) {
+    $process = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
+    $ownsRuntime = $process -and $process.ExecutablePath -and ([IO.Path]::GetFullPath($process.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))
+    if ($ownsRuntime) {
+      $healthy = Test-ServerHealth -CheckPort ([int]$state.port) -ExpectedProcessId ([int]$state.pid)
+    }
+  }
+  $stdout = if (Test-Path -LiteralPath $logFile) { @(Get-Content -LiteralPath $logFile -Tail 120 -ErrorAction SilentlyContinue) } else { @() }
+  $stderrPath = $logFile + ".err"
+  $stderr = if (Test-Path -LiteralPath $stderrPath) { @(Get-Content -LiteralPath $stderrPath -Tail 120 -ErrorAction SilentlyContinue) } else { @() }
+  $combined = (@($stdout) + @($stderr)) -join "`n"
+  $hints = [System.Collections.Generic.List[string]]::new()
+  if ($combined -match "(?i)out of memory|not enough memory|failed to allocate|alloc.*failed") {
+    $hints.Add("Memory allocation failed: choose a smaller GGUF quantization, lower context to 2048, reduce GPU layers, and close memory-heavy applications.")
+  }
+  if ($combined -match "(?i)no device|vulkan.*(error|failed)|cuda.*(error|failed)|ggml.*backend") {
+    $hints.Add("GPU backend initialization failed: update the GPU driver, reinstall the matching CUDA/Vulkan runtime, or retry with fewer GPU layers.")
+  }
+  if ($combined -match "(?i)unsupported.*(tensor|architecture)|unknown model|failed to load model|invalid.*gguf") {
+    $hints.Add("Model load failed: verify the GGUF download completed, choose a compatible GGUF build, and check that the model supports this llama.cpp version.")
+  }
+  if ($combined -match "(?i)address already in use|bind.*failed|only one usage") {
+    $hints.Add("Port is already occupied: choose another local port or stop the application currently listening on this port.")
+  }
+  if ($hints.Count -eq 0 -and -not $healthy) {
+    $hints.Add("No known failure signature found. Review the recent stdout and stderr below; retry with a smaller context if startup is slow or memory constrained.")
+  }
+  $report = [ordered]@{
+    status = if ($healthy) { "running" } elseif ($state -and $state.pid -and $process) { "process-unhealthy" } else { "stopped-or-stale" }
+    pid = if ($state) { $state.pid } else { $null }
+    port = if ($state) { $state.port } else { $null }
+    model = if ($state) { $state.model } else { $null }
+    stdout = @($stdout)
+    stderr = @($stderr)
+    hints = @($hints)
+    checkedAtUtc = [DateTime]::UtcNow.ToString("o")
+  }
+  Write-Output ("DIAGNOSTICS_JSON:" + ($report | ConvertTo-Json -Depth 5 -Compress))
+  exit 0
+}
 
 if ($Action -eq "Status") {
   if ($state -and $state.pid) {
