@@ -11,6 +11,9 @@ export type LocalHardwareReport = {
   gpuAdapters: { name: string; driverVersion: string }[]
   vramSource: string
   vramDetected: boolean
+  freeVramGB?: number
+  freeVramSource: string
+  availableRamGB?: number
 }
 
 export function parseLocalHardwareReport(
@@ -27,6 +30,9 @@ export function parseLocalHardwareReport(
       vramSource?: string
       systemRamGB?: number
       gpuAdapters?: { name?: string; driverVersion?: string }[]
+      freeVramGB?: number | null
+      freeVramSource?: string
+      availableRamGB?: number | null
     }
     const platform = value.platform === "windows" || value.platform === "linux" || value.platform === "macos" ? value.platform : fallback.platform
     const gpuVendor = value.gpuVendor === "amd" || value.gpuVendor === "nvidia" || value.gpuVendor === "intel" || value.gpuVendor === "apple" ? value.gpuVendor : "unknown"
@@ -44,6 +50,9 @@ export function parseLocalHardwareReport(
       })) : [],
       vramSource: typeof value.vramSource === "string" ? value.vramSource : "unavailable",
       vramDetected,
+      freeVramGB: typeof value.freeVramGB === "number" && Number.isFinite(value.freeVramGB) && value.freeVramGB >= 0 ? value.freeVramGB : undefined,
+      freeVramSource: typeof value.freeVramSource === "string" ? value.freeVramSource : "unavailable",
+      availableRamGB: typeof value.availableRamGB === "number" && Number.isFinite(value.availableRamGB) && value.availableRamGB >= 0 ? value.availableRamGB : undefined,
     }
   } catch {
     return undefined
@@ -342,7 +351,7 @@ export function planLocalInference(input: {
   const cpuOffload = modelGB > gpuBudgetGB
   const cores = Math.max(1, Math.floor(input.logicalCores ?? 4))
   const warnings: string[] = []
-  if (!input.freeVramGB || !input.availableRamGB) warnings.push("Live free-memory readings were unavailable; using conservative installed-memory headroom.")
+  if (input.freeVramGB === undefined || input.availableRamGB === undefined) warnings.push("One or more live free-memory readings were unavailable; using conservative installed-memory headroom for those values.")
   if (cpuOffload && modelGB > gpuBudgetGB + systemBudgetGB) warnings.push("Estimated model weights exceed the combined GPU and available system-memory budgets; choose a smaller quantization.")
   if (cpuOffload) warnings.push("CPU offload is likely. Expect slower generation and monitor Windows memory pressure.")
   if (contextTokens < requested) warnings.push(`Context reduced from ${requested.toLocaleString()} to ${contextTokens.toLocaleString()} tokens to preserve memory.`)
