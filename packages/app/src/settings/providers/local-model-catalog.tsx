@@ -90,6 +90,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [hardwareAdapters, setHardwareAdapters] = createSignal<{ name: string; driverVersion: string }[]>([])
   const [vramSource, setVramSource] = createSignal("Estimated fallback")
   const [vramDetected, setVramDetected] = createSignal(false)
+  const [freeVramGB, setFreeVramGB] = createSignal<number>()
+  const [availableRamGB, setAvailableRamGB] = createSignal<number>()
+  const [freeVramSource, setFreeVramSource] = createSignal("unavailable")
   const [ggufRepo, setGgufRepo] = createSignal("")
   const [ggufFilename, setGgufFilename] = createSignal("")
   const [ggufVariants, setGgufVariants] = createSignal<{ filename: string; quantization: string; sizeBytes: number; recommended: boolean }[]>([])
@@ -120,6 +123,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
     return planLocalInference({
       modelBytes: selected.sizeBytes,
       profile: standaloneProfile(),
+      freeVramGB: freeVramGB(),
+      availableRamGB: availableRamGB(),
       requestedContext: Number(serverContext()) || standaloneDefaults.contextTokens,
     })
   }
@@ -148,7 +153,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     setHardwareScan({ status: "scanning", output: "Reading Windows GPU adapters and installed memory…" })
     try {
       const created = await server.api.shell.create({
-        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/84157b10489299c180c171ba7a4e2e88ae12df39/script/detect-local-hardware.ps1\').Content; & ([scriptblock]::Create($source))"',
+        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/2289a95902b04cb3a64414946e0070e2120827d3/script/detect-local-hardware.ps1\').Content; & ([scriptblock]::Create($source))"',
         cwd: props.directory,
         location: location(),
         timeout: 60_000,
@@ -171,8 +176,12 @@ export function LocalModelCatalog(props: { directory?: string }) {
           setHardwareAdapters(report.gpuAdapters)
           setVramSource(report.vramSource)
           setVramDetected(report.vramDetected)
+          setFreeVramGB(report.freeVramGB)
+          setAvailableRamGB(report.availableRamGB)
+          setFreeVramSource(report.freeVramSource)
           const vram = report.vramDetected ? `${report.profile.vramGB} GB VRAM` : "VRAM unavailable from this driver"
-          setHardwareScan({ status: "ready", output: `${report.profile.gpuVendor.toUpperCase()} · ${report.profile.systemRamGB} GB system RAM · ${vram}` })
+          const freeMemory = [report.freeVramGB === undefined ? undefined : `${report.freeVramGB} GB free VRAM (${report.freeVramSource})`, report.availableRamGB === undefined ? undefined : `${report.availableRamGB} GB available RAM`].filter(Boolean).join(" · ")
+          setHardwareScan({ status: "ready", output: `${report.profile.gpuVendor.toUpperCase()} · ${report.profile.systemRamGB} GB system RAM · ${vram}${freeMemory ? ` · ${freeMemory}` : ""}` })
           showToast({ variant: "success", title: "Hardware profile updated", description: "Model recommendations and memory estimates now use the detected hardware." })
           return
         }
@@ -820,6 +829,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={hardwareAdapters()}>{(adapter) => <li>{adapter.name}{adapter.driverVersion ? ` · driver ${adapter.driverVersion}` : ""}</li>}</For></ul>
           </Show>
           <p class="text-11-regular text-v2-text-text-muted">{hardwareScan().output || `VRAM source: ${vramSource()}. Some AMD and integrated GPU drivers do not expose reliable dedicated VRAM through Windows WMI; in that case the conservative fallback remains in use.`}</p>
+          <div class="flex flex-wrap gap-2"><Badge>{availableRamGB() === undefined ? "Free RAM unavailable" : `${availableRamGB()} GB free RAM`}</Badge><Badge>{freeVramGB() === undefined ? "Free VRAM unavailable" : `${freeVramGB()} GB free VRAM`}</Badge></div>
         </div>
         <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={standaloneDefaults.notes}>{(note) => <li>{note}</li>}</For></ul>
         <p class="text-11-regular text-v2-text-text-muted">These are conservative estimates based on the detected hardware when available. Exact free VRAM, quantization, context, and driver behavior still determine what fits. The GGUF downloader fetches public model files directly, and the local inference server can now be started and stopped from this panel. Register provider adds a local OpenAI-compatible model entry to Wicked Code's global configuration. Abliterated and Dolphin fine-tunes are generally less refusal-prone, but can still refuse some requests. Model licenses and redistribution terms vary; check each model card.</p>
