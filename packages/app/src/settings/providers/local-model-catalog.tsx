@@ -4,7 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerRecovery, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile, type LocalServerRecovery } from "./local-model-profile"
+import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerRecovery, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile, createLocalInferencePerformanceSnapshot, loadLocalInferencePerformanceSnapshots, persistLocalInferencePerformanceSnapshots, upsertLocalInferencePerformanceSnapshot, type LocalInferencePerformanceSnapshot, type LocalServerRecovery } from "./local-model-profile"
 
 const groups = [
   {
@@ -116,6 +116,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
   createEffect(() => { persistLocalInferenceProfiles(savedProfiles()) })
   const [llamaServer, setLlamaServer] = createSignal<{ status: "idle" | "starting" | "running" | "stopping" | "stopped" | "error"; output: string }>({ status: "idle", output: "" })
   const [serverRecovery, setServerRecovery] = createSignal<LocalServerRecovery>()
+  const [performanceSnapshots, setPerformanceSnapshots] = createSignal<LocalInferencePerformanceSnapshot[]>(loadLocalInferencePerformanceSnapshots())
+  createEffect(() => { persistLocalInferencePerformanceSnapshots(performanceSnapshots()) })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
   const standaloneProfile = () => hardwareProfile()
   const standaloneDefaults = localInferenceDefaults(standaloneProfile())
@@ -352,6 +354,13 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   { contextTokens: context, gpuLayers, batchSize, ubatchSize, backend: serverBackend() },
                 )
                 setServerRecovery(recovery)
+                const performance = createLocalInferencePerformanceSnapshot(serverModelPath(), {
+                  promptTokensPerSecond: report.telemetry?.promptTokensPerSecond ?? undefined,
+                  generationTokensPerSecond: report.telemetry?.generationTokensPerSecond ?? undefined,
+                  processWorkingSetMB: report.telemetry?.processWorkingSetMB ?? undefined,
+                  uptimeSeconds: report.telemetry?.uptimeSeconds ?? undefined,
+                })
+                if (performance) setPerformanceSnapshots((current) => upsertLocalInferencePerformanceSnapshot(current, performance))
                 displayOutput = [
                   `Status: ${report.status ?? "unknown"}`,
                   report.pid ? `PID: ${report.pid}` : "",
@@ -1053,6 +1062,18 @@ export function LocalModelCatalog(props: { directory?: string }) {
             </Show>
             <Button size="normal" variant="secondary" disabled={llamaServer().status !== "running"} onClick={() => void registerLocalProvider()}><Icon name="plug" />Register provider</Button>
           </div>
+          <Show when={performanceSnapshots().length > 0}>
+            <div class="rounded-md border border-border-base p-2 flex flex-col gap-1">
+              <span class="text-11-semibold text-v2-text-text-base">Recent measured performance</span>
+              <For each={performanceSnapshots()}>
+                {(snapshot) => <div class="flex flex-wrap items-center justify-between gap-2 text-11-regular text-v2-text-text-muted">
+                  <span class="min-w-0 truncate">{snapshot.model}</span>
+                  <span>{snapshot.promptTokensPerSecond !== undefined ? `Prompt ${snapshot.promptTokensPerSecond.toFixed(1)} t/s` : "Prompt n/a"} · {snapshot.generationTokensPerSecond !== undefined ? `Generation ${snapshot.generationTokensPerSecond.toFixed(1)} t/s` : "Generation n/a"}</span>
+                </div>}
+              </For>
+              <p class="text-10-regular text-v2-text-text-muted">Latest observed server log/metrics sample per model, saved in this browser. Missing rates are shown as n/a; these are not standardized benchmark scores.</p>
+            </div>
+          </Show>
           <Show when={llamaServer().output}>
             <pre class="max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-base p-2 text-11-regular text-v2-text-text-muted">{llamaServer().output}</pre>
           </Show>
