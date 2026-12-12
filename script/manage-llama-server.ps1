@@ -227,6 +227,9 @@ if ($Backend -eq "Vulkan" -and $installedBackend -ne "vulkan") {
 }
 if ($Backend -eq "CPU") { $GpuLayers = 0 }
 if (-not [string]::IsNullOrWhiteSpace($TensorSplit)) {
+  if ($Backend -eq "CPU") {
+    throw "Tensor split cannot be used with the CPU-only backend. Choose CUDA, Vulkan, or Auto."
+  }
   $splitParts = @($TensorSplit -split ',')
   $splitValues = @()
   foreach ($part in $splitParts) {
