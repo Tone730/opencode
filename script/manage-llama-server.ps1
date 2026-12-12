@@ -239,7 +239,10 @@ if ($Action -eq "Benchmark") {
     } | Sort-Object)
     $wmiIdentity = $adapterIdentity -join "; "
     $runtimeDeviceIdentity = @($state.devices) -join " | "
-    if ($wmiIdentity -or $runtimeDeviceIdentity) { $hardwareFingerprint = "$wmiIdentity || llama.cpp=$runtimeDeviceIdentity" }
+    $cpuIdentity = [string](Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1 -ExpandProperty Name)
+    $systemMemoryGB = [Math]::Round(([double](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB), 1)
+    $osVersion = [string](Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Version
+    $hardwareFingerprint = "cpu=$($cpuIdentity.Trim()); ramGB=$systemMemoryGB; os=$osVersion; gpu=$wmiIdentity; llama.cpp=$runtimeDeviceIdentity"
   } catch { }
   $benchmarkUri = "http://127.0.0.1:$benchmarkPort/v1/completions"
   $promptSuite = @(
