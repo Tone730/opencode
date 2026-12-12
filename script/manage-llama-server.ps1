@@ -143,6 +143,35 @@ if (-not $modelFull.StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase)
 if (-not (Test-Path -LiteralPath $modelFull -PathType Leaf) -or [IO.Path]::GetExtension($modelFull) -ine ".gguf") {
   throw "Select an existing .gguf model file."
 }
+
+# Validate the GGUF container header before launching the inference runtime.
+# GGUF v2/v3 headers contain a 4-byte magic, version, tensor count and
+# metadata count. This catches HTML error pages, Git LFS pointers, truncated
+# downloads, and unsupported container versions without loading model weights.
+$fileInfo = Get-Item -LiteralPath $modelFull
+if ($fileInfo.Length -lt 24) {
+  throw "GGUF validation failed: the file is smaller than the minimum 24-byte GGUF header. Re-download the model."
+}
+$stream = [System.IO.File]::Open($modelFull, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+try {
+  $reader = [System.IO.BinaryReader]::new($stream)
+  $magic = $reader.ReadBytes(4)
+  if ($magic.Length -ne 4 -or [System.Text.Encoding]::ASCII.GetString($magic) -cne "GGUF") {
+    throw "GGUF validation failed: invalid file signature. The file may be an HTML response, Git LFS pointer, or incomplete download."
+  }
+  $version = $reader.ReadUInt32()
+  $tensorCount = $reader.ReadUInt64()
+  $metadataCount = $reader.ReadUInt64()
+  if ($version -lt 2 -or $version -gt 3) {
+    throw "GGUF validation failed: unsupported container version $version. Install a newer llama.cpp runtime or select a compatible GGUF."
+  }
+  if ($tensorCount -eq 0 -or $tensorCount -gt 1000000 -or $metadataCount -eq 0 -or $metadataCount -gt 1000000) {
+    throw "GGUF validation failed: header tensor or metadata counts are implausible. Re-download and verify the model file."
+  }
+  Write-Output "GGUF_HEADER_OK|version=$version|tensors=$tensorCount|metadata=$metadataCount|bytes=$($fileInfo.Length)"
+} finally {
+  if ($reader) { $reader.Dispose() } else { $stream.Dispose() }
+}
 if ($state -and $state.pid) {
   $existing = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
   $ownsRuntime = $existing -and $existing.ExecutablePath -and ([IO.Path]::GetFullPath($existing.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))
