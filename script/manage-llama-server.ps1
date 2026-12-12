@@ -153,6 +153,7 @@ if ($fileInfo.Length -lt 24) {
   throw "GGUF validation failed: the file is smaller than the minimum 24-byte GGUF header. Re-download the model."
 }
 $stream = [System.IO.File]::Open($modelFull, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+$reader = $null
 try {
   $reader = [System.IO.BinaryReader]::new($stream)
   $magic = $reader.ReadBytes(4)
