@@ -256,54 +256,68 @@ export function resolveLocalInferencePreset(id: LocalInferencePreset["id"], prof
 export type LocalModelVariantAssessment = {
   status: "gpu-fit" | "cpu-offload" | "not-recommended" | "unknown"
   estimatedRuntimeGB?: number
+  estimatedKvCacheGB?: number
   availableVramGB: number
   availableSystemRamGB: number
+  recommendedBackend: "CUDA" | "Vulkan" | "Metal" | "CPU"
+  architectureSupport: "known" | "unverified" | "missing"
+  quantization?: string
+  warnings: string[]
   description: string
 }
 
+const knownLlamaCppArchitectures = new Set([
+  "llama", "qwen", "qwen2", "qwen2moe", "qwen3", "qwen3moe", "mistral", "mixtral",
+  "gemma", "gemma2", "gemma3", "phi2", "phi3", "phi4", "deepseek", "deepseek2",
+  "command-r", "command-r-plus", "granite", "starcoder2", "internlm2", "minicpm",
+  "rwkv6", "falcon", "bloom", "stablelm", "olmo", "jamba", "exaone", "nemotron",
+])
+
+export function classifyLocalQuantization(filename: string): string | undefined {
+  const match = filename.match(/(?:^|[._-])((?:IQ[0-9]+(?:_[A-Z0-9]+)*|Q[0-9]+_[KMS]_[A-Z0-9]+|Q[0-9]+_[0-9]+|Q[0-9]+)(?=$|[._-])/i)
+  return match?.[1]?.toUpperCase()
+}
+
 /**
- * Roughly estimates inference memory from the GGUF file size. Runtime memory
- * includes headroom for metadata and a modest KV cache; architecture, context,
- * batch size, and backend can materially change the real requirement.
+ * Heuristic only: file size plus GGUF metadata are used to estimate weight and
+ * KV-cache pressure. llama.cpp startup diagnostics remain authoritative.
  */
-export function assessLocalModelVariant(sizeBytes: number, profile: LocalModelProfile): LocalModelVariantAssessment {
-  const availableVramGB = Math.max(0, profile.vramGB - 2)
-  const availableSystemRamGB = Math.max(0, profile.systemRamGB - 4)
+export function assessLocalModelVariant(
+  sizeBytes: number,
+  profile: LocalModelProfile,
+  options: { filename?: string; metadata?: LocalGgufMetadata; contextTokens?: number } = {},
+): LocalModelVariantAssessment {
+  const availableVramGB = Math.max(0, profile.vramGB - Math.min(2, profile.vramGB * 0.2))
+  const availableSystemRamGB = Math.max(0, profile.systemRamGB - Math.min(4, profile.systemRamGB * 0.25))
+  const recommendedBackend = profile.gpuVendor === "nvidia" ? "CUDA" : profile.gpuVendor === "amd" || profile.gpuVendor === "intel" ? "Vulkan" : profile.gpuVendor === "apple" ? "Metal" : "CPU"
+  const architecture = options.metadata?.architecture?.toLowerCase()
+  const architectureSupport = !architecture ? "missing" : knownLlamaCppArchitectures.has(architecture) ? "known" : "unverified"
+  const quantization = options.filename ? classifyLocalQuantization(options.filename) : undefined
+  const warnings: string[] = []
+  if (!architecture) warnings.push("GGUF architecture metadata is unavailable; runtime compatibility cannot be checked in advance.")
+  else if (architectureSupport === "unverified") warnings.push(`Architecture '${architecture}' is not in Wicked Code's known compatibility list; verify support in the installed llama.cpp build.`)
+  if (profile.gpuVendor === "nvidia") warnings.push("CUDA is preferred when the installed llama.cpp build and NVIDIA driver match; Vulkan is the fallback.")
+  if (profile.gpuVendor === "amd") warnings.push("Vulkan is the Windows AMD path in this installer; verify that the installed driver exposes the GPU to llama.cpp.")
+  if (profile.gpuVendor === "intel") warnings.push("Vulkan support depends on the Intel driver and the installed llama.cpp build.")
+  if (profile.gpuVendor === "unknown") warnings.push("GPU vendor is unknown; CPU is the conservative backend until hardware detection is refreshed.")
+  if (quantization?.startsWith("IQ")) warnings.push("Importance-matrix quantization support and performance can vary by llama.cpp build; verify the selected tensor types.")
   if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
-    return {
-      status: "unknown",
-      availableVramGB,
-      availableSystemRamGB,
-      description: "File size is unavailable; check the model card and monitor memory while loading.",
-    }
+    return { status: "unknown", availableVramGB, availableSystemRamGB, recommendedBackend, architectureSupport, quantization, estimatedKvCacheGB: 0, warnings, description: "File size is unavailable; check the model card and monitor memory while loading." }
   }
   const fileGB = sizeBytes / (1024 ** 3)
   const estimatedRuntimeGB = Math.ceil((fileGB * 1.15 + 0.75) * 10) / 10
-  if (estimatedRuntimeGB <= availableVramGB) {
-    return {
-      status: "gpu-fit",
-      estimatedRuntimeGB,
-      availableVramGB,
-      availableSystemRamGB,
-      description: `Estimated ${estimatedRuntimeGB.toFixed(1)} GB runtime memory; likely to fit in the ${availableVramGB.toFixed(1)} GB VRAM budget, subject to context and backend overhead.`,
-    }
+  const context = Math.max(0, options.contextTokens ?? 4096)
+  const estimatedKvCacheGB = estimateLocalKvCacheGB(context, options.metadata)
+  const totalRuntimeGB = Math.ceil((estimatedRuntimeGB + estimatedKvCacheGB) * 10) / 10
+  if (totalRuntimeGB <= availableVramGB) {
+    return { status: "gpu-fit", estimatedRuntimeGB: totalRuntimeGB, estimatedKvCacheGB, availableVramGB, availableSystemRamGB, recommendedBackend, architectureSupport, quantization, warnings, description: `Estimated ${totalRuntimeGB.toFixed(1)} GB including a ${context.toLocaleString()}-token KV cache; likely GPU fit within ${availableVramGB.toFixed(1)} GB headroom.` }
   }
-  if (estimatedRuntimeGB <= availableVramGB + availableSystemRamGB) {
-    return {
-      status: "cpu-offload",
-      estimatedRuntimeGB,
-      availableVramGB,
-      availableSystemRamGB,
-      description: `Estimated ${estimatedRuntimeGB.toFixed(1)} GB runtime memory exceeds the GPU budget. Partial CPU/RAM offload may work, but performance can be substantially slower.`,
-    }
+  if (totalRuntimeGB <= availableVramGB + availableSystemRamGB) {
+    warnings.push("Partial CPU offload may be required; generation speed can drop substantially.")
+    return { status: "cpu-offload", estimatedRuntimeGB: totalRuntimeGB, estimatedKvCacheGB, availableVramGB, availableSystemRamGB, recommendedBackend, architectureSupport, quantization, warnings, description: `Estimated ${totalRuntimeGB.toFixed(1)} GB exceeds the GPU budget; partial CPU/RAM offload may work.` }
   }
-  return {
-    status: "not-recommended",
-    estimatedRuntimeGB,
-    availableVramGB,
-    availableSystemRamGB,
-    description: `Estimated ${estimatedRuntimeGB.toFixed(1)} GB runtime memory exceeds the combined ${(availableVramGB + availableSystemRamGB).toFixed(1)} GB working budget. Choose a smaller quantization or model.`,
-  }
+  warnings.push("Choose a smaller model or quantization; estimated working memory exceeds combined GPU and system-RAM headroom.")
+  return { status: "not-recommended", estimatedRuntimeGB: totalRuntimeGB, estimatedKvCacheGB, availableVramGB, availableSystemRamGB, recommendedBackend, architectureSupport, quantization, warnings, description: `Estimated ${totalRuntimeGB.toFixed(1)} GB exceeds the combined ${(availableVramGB + availableSystemRamGB).toFixed(1)} GB working budget.` }
 }
 
 
