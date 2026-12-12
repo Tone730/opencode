@@ -146,6 +146,19 @@ function Get-LocalServerTelemetry {
       }
     } catch { }
   }
+  $logPath = $logFile
+  $logErrorPath = $logFile + ".err"
+  $recentLog = @()
+  if (Test-Path -LiteralPath $logPath) { $recentLog += @(Get-Content -LiteralPath $logPath -Tail 80 -ErrorAction SilentlyContinue) }
+  if (Test-Path -LiteralPath $logErrorPath) { $recentLog += @(Get-Content -LiteralPath $logErrorPath -Tail 80 -ErrorAction SilentlyContinue) }
+  foreach ($line in $recentLog) {
+    if ([string]$line -match "(?i)eval time\\s*=\\s*[\\d.]+\\s*ms\\s*/\\s*[\\d,]+\\s*tokens\\s*\\(([\\d.]+)\\s*tokens per second\\)") {
+      $telemetry.generationTokensPerSecond = [double]$Matches[1]
+    }
+    if ([string]$line -match "(?i)prompt eval time\\s*=\\s*[\\d.]+\\s*ms\\s*/\\s*[\\d,]+\\s*tokens\\s*\\(([\\d.]+)\\s*tokens per second\\)") {
+      $telemetry.promptTokensPerSecond = [double]$Matches[1]
+    }
+  }
   if ($IsHealthy -and $ServerState.port) {
     try {
       # The server manager only targets the loopback API; no remote host is queried.
