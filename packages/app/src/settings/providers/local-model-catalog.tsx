@@ -88,6 +88,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [hardwareScan, setHardwareScan] = createSignal<{ status: "idle" | "scanning" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
   const [hardwareProfile, setHardwareProfile] = createSignal({ platform: "windows" as const, gpuVendor: "amd" as const, vramGB: 12, systemRamGB: 16 })
   const [hardwareAdapters, setHardwareAdapters] = createSignal<{ name: string; driverVersion: string }[]>([])
+  const [gpuDevices, setGpuDevices] = createSignal<{ index: number; name: string; totalVramGB?: number; freeVramGB?: number; driverVersion: string; memorySource: string }[]>([])
   const [vramSource, setVramSource] = createSignal("Estimated fallback")
   const [vramDetected, setVramDetected] = createSignal(false)
   const [freeVramGB, setFreeVramGB] = createSignal<number>()
@@ -184,6 +185,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
           if (!report) throw new Error("Windows returned no readable hardware report.")
           setHardwareProfile(report.profile)
           setHardwareAdapters(report.gpuAdapters)
+          setGpuDevices(report.gpuDevices)
           setVramSource(report.vramSource)
           setVramDetected(report.vramDetected)
           setFreeVramGB(report.freeVramGB)
@@ -1024,7 +1026,19 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <Badge>{hardwareProfile().systemRamGB} GB RAM</Badge>
             <Badge>{vramDetected() ? `${hardwareProfile().vramGB} GB VRAM` : `${hardwareProfile().vramGB} GB fallback VRAM`}</Badge>
           </div>
-          <Show when={hardwareAdapters().length > 0}>
+          <Show when={gpuDevices().length > 0}>
+            <div class="flex flex-col gap-1 rounded-md bg-background-stronger p-2">
+              <div class="text-11-medium text-v2-text-text-base">Detected GPU devices · {gpuDevices().length}</div>
+              <For each={gpuDevices()}>{(device) => (
+                <div class="flex flex-col gap-0.5 text-11-regular text-v2-text-text-muted">
+                  <span>GPU {device.index}: {device.name}{device.driverVersion ? ` · driver ${device.driverVersion}` : ""}</span>
+                  <span>{device.totalVramGB === undefined ? "Dedicated VRAM unavailable" : `${device.totalVramGB.toFixed(2)} GB total`}{device.freeVramGB === undefined ? "" : ` · ${device.freeVramGB.toFixed(2)} GB free`} · {device.memorySource}</span>
+                </div>
+              )}</For>
+              <p class="text-10-regular text-v2-text-text-muted">Per-device memory is shown separately. Multiple GPUs do not automatically form one shared VRAM pool; actual multi-GPU offload depends on the installed llama.cpp backend and its device-split support.</p>
+            </div>
+          </Show>
+          <Show when={gpuDevices().length === 0 && hardwareAdapters().length > 0}>
             <ul class="list-disc pl-4 text-11-regular text-v2-text-text-muted"><For each={hardwareAdapters()}>{(adapter) => <li>{adapter.name}{adapter.driverVersion ? ` · driver ${adapter.driverVersion}` : ""}</li>}</For></ul>
           </Show>
           <p class="text-11-regular text-v2-text-text-muted">{hardwareScan().output || `VRAM source: ${vramSource()}. Some AMD and integrated GPU drivers do not expose reliable dedicated VRAM through Windows WMI; in that case the conservative fallback remains in use.`}</p>
