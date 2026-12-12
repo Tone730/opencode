@@ -690,8 +690,10 @@ export function recommendLocalInferenceConfiguration(
   )
   const compatibleBenchmarks = latestBenchmark
     ? benchmarkCandidates.filter((item) =>
-        (latestBenchmark.runtimeFingerprint === undefined || item.runtimeFingerprint === latestBenchmark.runtimeFingerprint) &&
-        (latestBenchmark.hardwareFingerprint === undefined || item.hardwareFingerprint === latestBenchmark.hardwareFingerprint),
+        // Unknown fingerprints are compatible only with other unknown values.
+        // Never mix identified and unidentified runtime/hardware observations.
+        (item.runtimeFingerprint ?? "") === (latestBenchmark.runtimeFingerprint ?? "") &&
+        (item.hardwareFingerprint ?? "") === (latestBenchmark.hardwareFingerprint ?? ""),
       )
     : []
   const candidates = compatibleBenchmarks.length > 0
