@@ -37,6 +37,7 @@ if ($vendor -eq "nvidia" -and $nvidiaSmi) {
     if ($LASTEXITCODE -eq 0 -and $deviceLines.Count -gt 0) {
       $rows = @($deviceLines | ConvertFrom-Csv -Header @("index", "name", "uuid", "totalMB", "freeMB", "driverVersion"))
       foreach ($row in $rows) {
+        $deviceIndex = 0
         $totalMB = 0.0
         $freeMB = 0.0
         if ([int]::TryParse([string]$row.index, [ref]$deviceIndex) -and
