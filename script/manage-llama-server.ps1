@@ -237,7 +237,9 @@ if ($Action -eq "Benchmark") {
     $adapterIdentity = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object {
       "$(([string]$_.Name).Trim())|driver=$(([string]$_.DriverVersion).Trim())"
     } | Sort-Object)
-    if ($adapterIdentity.Count -gt 0) { $hardwareFingerprint = $adapterIdentity -join "; " }
+    $wmiIdentity = $adapterIdentity -join "; "
+    $runtimeDeviceIdentity = @($state.devices) -join " | "
+    if ($wmiIdentity -or $runtimeDeviceIdentity) { $hardwareFingerprint = "$wmiIdentity || llama.cpp=$runtimeDeviceIdentity" }
   } catch { }
   $benchmarkUri = "http://127.0.0.1:$benchmarkPort/v1/completions"
   $promptSuite = @(
