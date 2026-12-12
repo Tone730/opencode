@@ -256,3 +256,37 @@ test("performance history retains only five configurations per model and caps to
   }
   expect(snapshots.length).toBeLessThanOrEqual(40)
 })
+
+
+test("configuration recommendations compare only the same model and shared throughput metrics", async () => {
+  const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
+  const snapshots = [
+    { model: "qwen.gguf", configuration: "backend=Vulkan", capturedAt: 1, generationTokensPerSecond: 20 },
+    { model: "QWEN.GGUF", configuration: "backend=CUDA", capturedAt: 2, generationTokensPerSecond: 30 },
+    { model: "other.gguf", configuration: "backend=CPU", capturedAt: 3, generationTokensPerSecond: 100 },
+  ]
+  const recommendation = recommendLocalInferenceConfiguration(snapshots, "C:/models/qwen.gguf")
+  expect(recommendation).toMatchObject({
+    metric: "generation",
+    best: { configuration: "backend=CUDA", generationTokensPerSecond: 30 },
+    slowest: { configuration: "backend=Vulkan", generationTokensPerSecond: 20 },
+    improvementPercent: 50,
+    comparedConfigurations: 2,
+  })
+})
+
+test("configuration recommendations require two comparable configured measurements", async () => {
+  const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
+  expect(recommendLocalInferenceConfiguration([
+    { model: "qwen.gguf", capturedAt: 1, generationTokensPerSecond: 20 },
+    { model: "qwen.gguf", configuration: "backend=CUDA", capturedAt: 2, generationTokensPerSecond: 30 },
+  ], "qwen.gguf")).toBeUndefined()
+  expect(recommendLocalInferenceConfiguration([
+    { model: "qwen.gguf", configuration: "backend=Vulkan", capturedAt: 1, generationTokensPerSecond: 20 },
+    { model: "qwen.gguf", configuration: "backend=CUDA", capturedAt: 2, promptTokensPerSecond: 30 },
+  ], "qwen.gguf")).toBeUndefined()
+  expect(recommendLocalInferenceConfiguration([
+    { model: "qwen.gguf", configuration: "backend=Vulkan", capturedAt: 1, promptTokensPerSecond: 0 },
+    { model: "qwen.gguf", configuration: "backend=CUDA", capturedAt: 2, promptTokensPerSecond: 0 },
+  ], "qwen.gguf")).toBeUndefined()
+})
