@@ -322,6 +322,28 @@ export type LocalInferencePlan = {
   warnings: string[]
 }
 
+export type LocalGgufMetadata = {
+  architecture?: string
+  contextLength?: number
+  blockCount?: number
+  embeddingLength?: number
+  attentionHeadCount?: number
+  attentionKvHeadCount?: number
+}
+
+/** Estimates F16 KV-cache bytes/token from GGUF architecture metadata. */
+export function estimateLocalKvCacheGB(contextTokens: number, metadata?: LocalGgufMetadata): number {
+  const layers = metadata?.blockCount
+  const embedding = metadata?.embeddingLength
+  const heads = metadata?.attentionHeadCount
+  const kvHeads = metadata?.attentionKvHeadCount ?? heads
+  const valid = [layers, embedding, heads, kvHeads].every((value) => typeof value === "number" && Number.isFinite(value) && value > 0)
+  const bytesPerToken = valid
+    ? 4 * layers! * kvHeads! * (embedding! / heads!)
+    : 0.00005 * 1024 ** 3
+  return Math.ceil((Math.max(0, contextTokens) * bytesPerToken / (1024 ** 3)) * 100) / 100
+}
+
 /**
  * Produces a conservative first-load plan from measured free memory and the
  * selected GGUF size. This is a heuristic; llama.cpp logs remain authoritative.
@@ -333,6 +355,7 @@ export function planLocalInference(input: {
   availableRamGB?: number
   requestedContext?: number
   logicalCores?: number
+  ggufMetadata?: LocalGgufMetadata
 }): LocalInferencePlan {
   const profile = input.profile
   const totalVram = Math.max(0, input.freeVramGB ?? profile.vramGB - 2)
@@ -340,25 +363,34 @@ export function planLocalInference(input: {
   const modelGB = Number.isFinite(input.modelBytes) && input.modelBytes > 0 ? input.modelBytes / (1024 ** 3) * 1.08 : 0
   const gpuBudgetGB = Math.max(0, Math.min(totalVram, profile.vramGB - Math.min(2, profile.vramGB * 0.2)))
   const systemBudgetGB = Math.max(0, Math.min(totalRam, profile.systemRamGB - Math.min(4, profile.systemRamGB * 0.25)))
-  const requested = input.requestedContext ?? (profile.systemRamGB <= 16 ? 4096 : 8192)
-  const contextOptions = [8192, 4096, 2048, 1024]
-  const kvPerTokenGB = 0.000035
-  const canFitGpu = modelGB > 0 && modelGB + requested * kvPerTokenGB <= gpuBudgetGB
-  let contextTokens = contextOptions.find((tokens) => tokens <= requested && tokens * kvPerTokenGB + Math.min(modelGB, gpuBudgetGB) <= gpuBudgetGB + systemBudgetGB * 0.25) ?? 1024
-  if (modelGB > 0 && modelGB <= gpuBudgetGB) contextTokens = Math.min(contextTokens, requested)
-  const estimatedKvCacheGB = Math.ceil(contextTokens * kvPerTokenGB * 10) / 10
+  const upstreamContext = input.ggufMetadata?.contextLength
+  const requested = Math.max(512, Math.min(input.requestedContext ?? (profile.systemRamGB <= 16 ? 4096 : 8192),
+    typeof upstreamContext === "number" && Number.isFinite(upstreamContext) && upstreamContext > 0 ? upstreamContext : Number.MAX_SAFE_INTEGER))
+  const contextOptions = [32768, 16384, 8192, 4096, 2048, 1024, 512]
+  const kvFor = (tokens: number) => estimateLocalKvCacheGB(tokens, input.ggufMetadata)
+  const contextTokens = contextOptions.find((tokens) => tokens <= requested &&
+    kvFor(tokens) + Math.min(modelGB, gpuBudgetGB) <= gpuBudgetGB + systemBudgetGB * 0.25) ?? 512
+  const estimatedKvCacheGB = kvFor(contextTokens)
   const estimatedTotalGB = Math.ceil((modelGB + estimatedKvCacheGB) * 10) / 10
   const cpuOffload = modelGB > gpuBudgetGB
+  const metadataLayers = input.ggufMetadata?.blockCount
+  const gpuLayers = typeof metadataLayers === "number" && Number.isFinite(metadataLayers) && metadataLayers > 0
+    ? Math.max(0, Math.min(metadataLayers, Math.floor(metadataLayers * Math.min(1, gpuBudgetGB / Math.max(modelGB, 0.1)))))
+    : cpuOffload ? Math.max(0, Math.min(99, Math.floor((gpuBudgetGB / Math.max(modelGB, 0.1)) * 40))) : 99
   const cores = Math.max(1, Math.floor(input.logicalCores ?? 4))
   const warnings: string[] = []
   if (input.freeVramGB === undefined || input.availableRamGB === undefined) warnings.push("One or more live free-memory readings were unavailable; using conservative installed-memory headroom for those values.")
   if (cpuOffload && modelGB > gpuBudgetGB + systemBudgetGB) warnings.push("Estimated model weights exceed the combined GPU and available system-memory budgets; choose a smaller quantization.")
   if (cpuOffload) warnings.push("CPU offload is likely. Expect slower generation and monitor Windows memory pressure.")
   if (contextTokens < requested) warnings.push(`Context reduced from ${requested.toLocaleString()} to ${contextTokens.toLocaleString()} tokens to preserve memory.`)
+  if (typeof upstreamContext === "number" && Number.isFinite(upstreamContext) && upstreamContext > 0 && (input.requestedContext ?? requested) > upstreamContext) {
+    warnings.push(`Requested context capped at the GGUF model limit of ${upstreamContext.toLocaleString()} tokens.`)
+  }
+  if (input.ggufMetadata?.blockCount && gpuLayers < input.ggufMetadata.blockCount) warnings.push(`GPU layer target is estimated from ${input.ggufMetadata.blockCount} GGUF transformer blocks; confirm actual offload in llama.cpp logs.`)
   if (modelGB === 0) warnings.push("Model file size is unknown; memory plan is a conservative placeholder.")
   return {
     contextTokens,
-    gpuLayers: cpuOffload ? Math.max(0, Math.min(99, Math.floor((gpuBudgetGB / Math.max(modelGB, 0.1)) * 40))) : 99,
+    gpuLayers,
     threads: Math.max(1, Math.min(cores - 1 || 1, 8)),
     batchSize: contextTokens >= 4096 ? 256 : 128,
     ubatchSize: 128,
