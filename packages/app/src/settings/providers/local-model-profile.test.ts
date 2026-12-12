@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, estimateLocalKvCacheGB, planLocalInference, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const windowsAmd = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
 
@@ -127,4 +127,37 @@ test("adaptive inference plan handles unknown file sizes safely", () => {
   const plan = planLocalInference({ modelBytes: 0, profile: windowsAmd })
   expect(plan.estimatedModelGB).toBe(0)
   expect(plan.warnings.some((warning) => warning.includes("unknown"))).toBe(true)
+})
+
+
+test("GGUF architecture metadata estimates KV cache and caps context to the model limit", () => {
+  const metadata = {
+    architecture: "qwen2",
+    contextLength: 32768,
+    blockCount: 28,
+    embeddingLength: 3584,
+    attentionHeadCount: 28,
+    attentionKvHeadCount: 4,
+  }
+  const kv = estimateLocalKvCacheGB(4096, metadata)
+  expect(kv).toBeGreaterThan(0)
+  expect(kv).toBeLessThan(1)
+  const gb = 1024 ** 3
+  const plan = planLocalInference({
+    modelBytes: 5 * gb,
+    profile: windowsAmd,
+    freeVramGB: 9,
+    availableRamGB: 10,
+    requestedContext: 65536,
+    ggufMetadata: { ...metadata, contextLength: 8192 },
+  })
+  expect(plan.contextTokens).toBeLessThanOrEqual(8192)
+  expect(plan.gpuLayers).toBeLessThanOrEqual(28)
+  expect(plan.warnings.some((warning) => warning.includes("GGUF model limit"))).toBe(true)
+  expect(plan.warnings.some((warning) => warning.includes("transformer blocks"))).toBe(true)
+})
+
+test("GGUF metadata-free KV estimates retain a conservative fallback", () => {
+  expect(estimateLocalKvCacheGB(4096)).toBeGreaterThan(0)
+  expect(estimateLocalKvCacheGB(0)).toBe(0)
 })
