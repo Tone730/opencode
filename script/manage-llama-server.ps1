@@ -197,11 +197,18 @@ function Get-LocalGpuMemorySnapshot {
 }
 
 function Update-LocalGpuMemoryPeaks {
-  param([hashtable]$Peaks)
+  param([hashtable]$Peaks, [hashtable]$Baseline)
   foreach ($sample in @(Get-LocalGpuMemorySnapshot)) {
     $key = [string]$sample.instance
-    if (-not $Peaks.ContainsKey($key) -or [double]$sample.dedicatedMB -gt [double]$Peaks[$key].dedicatedMB) {
-      $Peaks[$key] = $sample
+    $baselineMB = if ($Baseline.ContainsKey($key)) { [double]$Baseline[$key].dedicatedMB } else { $null }
+    $previousPeak = if ($Peaks.ContainsKey($key)) { [double]$Peaks[$key].dedicatedMB } else { [double]$sample.dedicatedMB }
+    $peakMB = [Math]::Max($previousPeak, [double]$sample.dedicatedMB)
+    $Peaks[$key] = [ordered]@{
+      instance = $key
+      dedicatedMB = [Math]::Round($peakMB, 1)
+      baselineMB = if ($null -ne $baselineMB) { [Math]::Round($baselineMB, 1) } else { $null }
+      increaseMB = if ($null -ne $baselineMB) { [Math]::Round([Math]::Max(0, $peakMB - $baselineMB), 1) } else { $null }
+      source = [string]$sample.source
     }
   }
 }
@@ -253,9 +260,13 @@ if ($Action -eq "Benchmark") {
   # Poll the local server process while each request is in flight so short-lived
   # working-set spikes are not hidden by before/after-only snapshots.
   Add-Type -AssemblyName System.Net.Http
+  $gpuMemoryBaseline = @{}
+  foreach ($sample in @(Get-LocalGpuMemorySnapshot)) {
+    $gpuMemoryBaseline[[string]$sample.instance] = $sample
+  }
   $gpuMemoryPeaks = @{}
   function Invoke-LocalBenchmarkRequest {
-    param([string]$Uri, [string]$Body, [int]$ProcessId, [hashtable]$GpuMemoryPeaks)
+    param([string]$Uri, [string]$Body, [int]$ProcessId, [hashtable]$GpuMemoryPeaks, [hashtable]$GpuMemoryBaseline)
     $client = [System.Net.Http.HttpClient]::new()
     $client.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
     $content = [System.Net.Http.StringContent]::new($Body, [Text.Encoding]::UTF8, "application/json")
@@ -274,7 +285,7 @@ if ($Action -eq "Benchmark") {
           if ($null -eq $peakMB -or $workingSet -gt $peakMB) { $peakMB = $workingSet }
         } catch { }
         if (([DateTime]::UtcNow - $lastGpuSampleAt).TotalSeconds -ge 1) {
-          Update-LocalGpuMemoryPeaks -Peaks $GpuMemoryPeaks
+          Update-LocalGpuMemoryPeaks -Peaks $GpuMemoryPeaks -Baseline $GpuMemoryBaseline
           $lastGpuSampleAt = [DateTime]::UtcNow
         }
         Start-Sleep -Milliseconds 200
@@ -312,7 +323,7 @@ if ($Action -eq "Benchmark") {
     for ($run = 0; $run -lt ($WarmupRuns + $SampleRuns); $run++) {
       $timer = [System.Diagnostics.Stopwatch]::StartNew()
       try {
-        $requestResult = Invoke-LocalBenchmarkRequest -Uri $benchmarkUri -Body $requestBody -ProcessId ([int]$state.pid) -GpuMemoryPeaks $gpuMemoryPeaks
+        $requestResult = Invoke-LocalBenchmarkRequest -Uri $benchmarkUri -Body $requestBody -ProcessId ([int]$state.pid) -GpuMemoryPeaks $gpuMemoryPeaks -GpuMemoryBaseline $gpuMemoryBaseline
         $response = $requestResult.response
         $samplePeakMemoryMB = $requestResult.peakWorkingSetMB
         if ($null -ne $samplePeakMemoryMB -and ($null -eq $peakMemoryMB -or $samplePeakMemoryMB -gt $peakMemoryMB)) { $peakMemoryMB = $samplePeakMemoryMB }
@@ -391,7 +402,7 @@ if ($Action -eq "Benchmark") {
     deviceSummary = (@($state.devices) -join " | ")
     hardwareFingerprint = $hardwareFingerprint
     gpuMemory = @($gpuMemoryPeaks.Values | Sort-Object instance)
-    gpuMemorySource = if ($gpuMemoryPeaks.Count -gt 0) { "Windows WDDM per-adapter dedicated-memory counters; system-wide usage, not process-attributed" } else { "unavailable (driver counters may be unsupported or disabled)" }
+    gpuMemorySource = if ($gpuMemoryPeaks.Count -gt 0) { "Windows WDDM per-adapter dedicated-memory counters; peak and increase are system-wide, not process-attributed; baseline is sampled before the suite" } else { "unavailable (driver counters may be unsupported or disabled)" }
     context = $state.context
     gpuLayers = $state.gpuLayers
     port = $benchmarkPort
