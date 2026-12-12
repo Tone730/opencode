@@ -386,6 +386,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
           setGgufInventory({ status: "ready", output: output.trim() || "No downloaded GGUF models yet." })
           const modelPaths = output
             .split(/\r?\n/)
+            .filter((line) => !line.includes("|INVALID_HEADER|"))
             .map((line) => line.split("|")[0]?.trim())
             .filter((path): path is string => !!path && path.toLowerCase().endsWith(".gguf"))
           if (modelPaths.length > 0 && !modelPaths.includes(serverModelPath())) setServerModelPath(modelPaths[0]!)
