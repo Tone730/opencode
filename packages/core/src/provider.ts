@@ -83,6 +83,7 @@ const builtins = new Map<string, () => Promise<unknown>>([
   ["@opencode/ai/providers/deepinfra/embeddings", () => import("@opencode/ai/providers/deepinfra/embeddings")],
   ["@opencode/ai/providers/deepinfra/images", () => import("@opencode/ai/providers/deepinfra/images")],
   ["@opencode/ai/providers/deepseek", () => import("@opencode/ai/providers/deepseek")],
+  ["@opencode/ai/providers/deepseek-anthropic", () => import("@opencode/ai/providers/deepseek-anthropic")],
   ["@opencode/ai/providers/digitalocean", () => import("@opencode/ai/providers/digitalocean")],
   ["@opencode/ai/providers/digitalocean/decisions", () => import("@opencode/ai/providers/digitalocean/decisions")],
   ["@opencode/ai/providers/digitalocean/embeddings", () => import("@opencode/ai/providers/digitalocean/embeddings")],
