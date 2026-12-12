@@ -121,8 +121,23 @@ try {
   if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
   New-Item -ItemType Directory -Path $staging -Force | Out-Null
   Get-ChildItem -Path $expanded -File -Recurse | ForEach-Object { Copy-Item -Path $_.FullName -Destination (Join-Path $staging $_.Name) -Force }
-  if (-not (Test-Path (Join-Path $staging "llama-server.exe"))) {
+  $stagingExe = Join-Path $staging "llama-server.exe"
+  if (-not (Test-Path $stagingExe)) {
     throw "Runtime staging failed: llama-server.exe is missing."
+  }
+
+  # Probe the staged executable before replacing a working installation.
+  # --list-devices does not load a model and surfaces missing CUDA/Vulkan DLLs.
+  $deviceProbe = @()
+  $deviceProbeExitCode = $null
+  try {
+    $deviceProbe = @(& $stagingExe --list-devices 2>&1 | Select-Object -First 40 | ForEach-Object { [string]$_ })
+    $deviceProbeExitCode = $LASTEXITCODE
+    if ($deviceProbeExitCode -ne 0) {
+      Write-Warning "Runtime device probe exited with code $deviceProbeExitCode. The CPU backend may still work; inspect device diagnostics after installation."
+    }
+  } catch {
+    Write-Warning "Runtime device probe could not complete: $($_.Exception.Message)"
   }
 
   New-Item -ItemType Directory -Path $parent -Force | Out-Null
@@ -137,7 +152,6 @@ try {
   }
   if (Test-Path $backup) { Remove-Item $backup -Recurse -Force }
 
-  $nvidiaDriver = $nvidiaDriver
   $metadata = [ordered]@{
     engine = "llama.cpp"
     backend = $backend
@@ -150,6 +164,8 @@ try {
     sha256 = $hashes
     installedAt = (Get-Date).ToUniversalTime().ToString("o")
     executable = (Join-Path $InstallRoot "llama-server.exe")
+    deviceProbeExitCode = $deviceProbeExitCode
+    deviceProbe = @($deviceProbe)
   }
   $metadata | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $InstallRoot "wicked-runtime.json") -Encoding UTF8
   Write-Output "Wicked Code runtime installed successfully ($backend)."
