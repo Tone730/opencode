@@ -626,6 +626,67 @@ export type LocalInferencePerformanceSnapshot = {
 
 export const localInferencePerformanceStorageKey = "wicked-code.local-inference-performance.v1"
 
+export type LocalInferenceConfigurationRecommendation = {
+  model: string
+  metric: "generation" | "prompt"
+  best: LocalInferencePerformanceSnapshot
+  slowest: LocalInferencePerformanceSnapshot
+  improvementPercent: number
+  comparedConfigurations: number
+}
+
+/**
+ * Compares only observations for the same model and only when at least two
+ * configurations have the same measured throughput metric. This is a
+ * directional hint, not a controlled benchmark or an automatic setting change.
+ */
+export function recommendLocalInferenceConfiguration(
+  snapshots: LocalInferencePerformanceSnapshot[],
+  modelPath: string,
+): LocalInferenceConfigurationRecommendation | undefined {
+  const model = modelPath.replace(/\\\\/g, "/").split("/").pop()?.trim().toLowerCase()
+  if (!model) return undefined
+  const candidates = snapshots.filter((item) =>
+    item.model.toLowerCase() === model && !!item.configuration?.trim(),
+  )
+  const generation = candidates.filter((item) =>
+    typeof item.generationTokensPerSecond === "number" &&
+    Number.isFinite(item.generationTokensPerSecond) &&
+    item.generationTokensPerSecond > 0,
+  )
+  const prompt = candidates.filter((item) =>
+    typeof item.promptTokensPerSecond === "number" &&
+    Number.isFinite(item.promptTokensPerSecond) &&
+    item.promptTokensPerSecond > 0,
+  )
+  const metric = generation.length >= 2 ? "generation" : prompt.length >= 2 ? "prompt" : undefined
+  if (!metric) return undefined
+  const measured = metric === "generation" ? generation : prompt
+  const distinct = new Map<string, LocalInferencePerformanceSnapshot>()
+  for (const item of measured) {
+    const key = item.configuration!.trim()
+    const previous = distinct.get(key)
+    const value = metric === "generation" ? item.generationTokensPerSecond! : item.promptTokensPerSecond!
+    const previousValue = previous ? (metric === "generation" ? previous.generationTokensPerSecond! : previous.promptTokensPerSecond!) : -1
+    if (!previous || value > previousValue) distinct.set(key, item)
+  }
+  const values = [...distinct.values()]
+  if (values.length < 2) return undefined
+  const rate = (item: LocalInferencePerformanceSnapshot) => metric === "generation" ? item.generationTokensPerSecond! : item.promptTokensPerSecond!
+  const best = values.reduce((current, item) => rate(item) > rate(current) ? item : current)
+  const slowest = values.reduce((current, item) => rate(item) < rate(current) ? item : current)
+  const baseline = rate(slowest)
+  if (baseline <= 0) return undefined
+  return {
+    model: best.model,
+    metric,
+    best,
+    slowest,
+    improvementPercent: Math.round(((rate(best) - baseline) / baseline) * 1000) / 10,
+    comparedConfigurations: values.length,
+  }
+}
+
 export function createLocalInferencePerformanceSnapshot(
   modelPath: string,
   telemetry: Omit<LocalInferencePerformanceSnapshot, "model" | "capturedAt">,
