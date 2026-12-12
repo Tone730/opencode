@@ -4,7 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerRecovery, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile, createLocalInferencePerformanceSnapshot, loadLocalInferencePerformanceSnapshots, persistLocalInferencePerformanceSnapshots, upsertLocalInferencePerformanceSnapshot, recommendLocalInferenceConfiguration, type LocalInferencePerformanceSnapshot, type LocalServerRecovery } from "./local-model-profile"
+import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerRecovery, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile, createLocalInferencePerformanceSnapshot, loadLocalInferencePerformanceSnapshots, persistLocalInferencePerformanceSnapshots, upsertLocalInferencePerformanceSnapshot, recommendLocalInferenceConfiguration, assessLocalBenchmarkMemoryPressure, type LocalInferencePerformanceSnapshot, type LocalServerRecovery } from "./local-model-profile"
 
 const groups = [
   {
@@ -353,6 +353,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
             const benchmarkSnapshot = createLocalInferencePerformanceSnapshot(serverModelPath(), {
               generationTokensPerSecond: report.medianGenerationTokensPerSecond ?? undefined,
               processWorkingSetMB: report.peakWorkingSetMB ?? report.memoryAfterMB ?? undefined,
+              peakMemoryAboveBaselineMB: report.peakMemoryAboveBaselineMB ?? undefined,
+              medianLatencyMs: report.medianLatencyMs,
+              sampleRuns: report.sampleRuns,
             }, Date.now(), [
               `backend=${report.backend ?? serverBackend()}`,
               `context=${report.context ?? serverContext()}`,
@@ -1103,7 +1106,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             {(result) => <div class="rounded-md border border-border-base p-2 flex flex-col gap-1">
               <span class="text-11-semibold text-v2-text-text-base">Latest repeatable benchmark · {result().model}</span>
               <span class="text-11-regular text-v2-text-text-muted">Median request latency: {result().medianLatencyMs.toFixed(1)} ms · {result().sampleRuns} samples after {result().warmupRuns} warm-up</span>
-              <span class="text-11-regular text-v2-text-text-muted">Generation: {result().medianGenerationTokensPerSecond != null ? `${result().medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "not reported"} · RAM: {result().memoryAfterMB != null ? `${result().memoryAfterMB} MB` : "n/a"}</span>
+              <span class="text-11-regular text-v2-text-text-muted">Generation: {result().medianGenerationTokensPerSecond != null ? `${result().medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "not reported"} · RAM after suite: {result().memoryAfterMB != null ? `${result().memoryAfterMB} MB` : "n/a"} · Peak: {result().peakWorkingSetMB != null ? `${result().peakWorkingSetMB} MB` : "n/a"}</span>\n              <span class="text-10-regular text-v2-text-text-muted">{assessLocalBenchmarkMemoryPressure(result().peakWorkingSetMB ?? undefined, hardwareProfile().systemRamGB).message}{assessLocalBenchmarkMemoryPressure(result().peakWorkingSetMB ?? undefined, hardwareProfile().systemRamGB).processRamPercent !== undefined ? ` (${assessLocalBenchmarkMemoryPressure(result().peakWorkingSetMB ?? undefined, hardwareProfile().systemRamGB).processRamPercent}% of installed system RAM)` : ""}</span>
               <For each={result().promptSummaries ?? []}>{(sample) => <span class="text-10-regular text-v2-text-text-muted">{sample.prompt}: {sample.medianLatencyMs.toFixed(1)} ms median · {sample.medianGenerationTokensPerSecond != null ? `${sample.medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "rate n/a"}</span>}</For>
               <p class="text-10-regular text-v2-text-text-muted">{result().note}</p>
             </div>}
@@ -1111,9 +1114,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
           <Show when={recommendLocalInferenceConfiguration(performanceSnapshots(), serverModelPath())}>
             {(recommendation) => <div class="rounded-md border border-border-base p-2 flex flex-col gap-1">
               <span class="text-11-semibold text-v2-text-text-base">Measured configuration suggestion · {recommendation().model}</span>
-              <span class="text-11-regular text-v2-text-text-muted">Best observed: {recommendation().best.configuration} · {recommendation().metric === "generation" ? recommendation().best.generationTokensPerSecond!.toFixed(1) : recommendation().best.promptTokensPerSecond!.toFixed(1)} tokens/s</span>
+              <span class="text-11-regular text-v2-text-text-muted">Best median: {recommendation().best.configuration} · {recommendation().metric === "generation" ? recommendation().best.generationTokensPerSecond!.toFixed(1) : recommendation().best.promptTokensPerSecond!.toFixed(1)} tokens/s across {recommendation().bestRunCount} run(s)</span>\n              <Show when={recommendation().bestMedianLatencyMs !== undefined}><span class="text-11-regular text-v2-text-text-muted">Median request latency: {recommendation().bestMedianLatencyMs!.toFixed(1)} ms</span></Show>\n              <Show when={recommendation().bestPeakWorkingSetMB !== undefined}><span class="text-11-regular text-v2-text-text-muted">Highest sampled process working set across those runs: {recommendation().bestPeakWorkingSetMB!.toFixed(0)} MB{recommendation().bestPeakMemoryAboveBaselineMB !== undefined ? ` (+${recommendation().bestPeakMemoryAboveBaselineMB!.toFixed(0)} MB above baseline)` : ""}</span></Show>
               <span class="text-11-regular text-v2-text-text-muted">{recommendation().improvementPercent.toFixed(1)}% higher than the slowest recorded configuration across {recommendation().comparedConfigurations} settings combinations.</span>
-              <p class="text-10-regular text-v2-text-text-muted">Directional comparison using repeatable benchmark runs when available; diagnostics-only comparisons use opportunistic telemetry. Benchmark and diagnostics observations are never mixed. Repeat runs and check memory stability before changing settings. No settings are changed automatically.</p>
+              <p class="text-10-regular text-v2-text-text-muted">Benchmark configurations are ranked by median throughput across retained repeat runs; highest sampled process RAM is shown alongside speed. Diagnostics-only comparisons are used only when no benchmark exists. Benchmark and diagnostics observations are never mixed. Memory assessment compares process working set with installed system RAM; it is not free-RAM or GPU-VRAM telemetry. No settings are changed automatically.</p>
             </div>}
           </Show>
           <Show when={performanceSnapshots().length > 0}>
@@ -1125,7 +1128,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   <span>{snapshot.promptTokensPerSecond !== undefined ? `Prompt ${snapshot.promptTokensPerSecond.toFixed(1)} t/s` : "Prompt n/a"} · {snapshot.generationTokensPerSecond !== undefined ? `Generation ${snapshot.generationTokensPerSecond.toFixed(1)} t/s` : "Generation n/a"}</span>
                 </div>}
               </For>
-              <p class="text-10-regular text-v2-text-text-muted">Latest observed server log/metrics sample per model and settings combination, saved in this browser. Up to five configurations per model are retained. Missing rates are shown as n/a; these are not standardized benchmark scores.</p>
+              <p class="text-10-regular text-v2-text-text-muted">Saved locally in this browser. Up to five benchmark runs per configuration and five configurations per model are retained; diagnostics retain the latest sample. Missing rates are n/a. Benchmarks are useful for same-machine comparisons, not standardized cross-device scores.</p>
             </div>
           </Show>
           <Show when={llamaServer().output}>
