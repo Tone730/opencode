@@ -302,7 +302,7 @@ if ($Action -eq "Benchmark") {
         $workingSet = [Math]::Round($processSnapshot.WorkingSet64 / 1MB, 1)
         if ($null -eq $peakMB -or $workingSet -gt $peakMB) { $peakMB = $workingSet }
       } catch { }
-      Update-LocalGpuMemoryPeaks -Peaks $GpuMemoryPeaks
+      Update-LocalGpuMemoryPeaks -Peaks $GpuMemoryPeaks -Baseline $GpuMemoryBaseline
       return [ordered]@{ response = $parsed; peakWorkingSetMB = $peakMB }
     } finally {
       if ($response) { $response.Dispose() }
