@@ -217,3 +217,14 @@ test("startup recovery distinguishes backend, invalid model, port, and unknown f
   expect(unknown.kind).toBe("unknown")
   expect(unknown.retry).toEqual({})
 })
+
+test("performance snapshots retain real throughput only and replace by model", () => {
+  const first = createLocalInferencePerformanceSnapshot("C:\\models\\qwen3.gguf", { generationTokensPerSecond: 31.5, processWorkingSetMB: 2048 }, 100)
+  expect(first).toEqual({ model: "qwen3.gguf", capturedAt: 100, generationTokensPerSecond: 31.5, processWorkingSetMB: 2048 })
+  expect(createLocalInferencePerformanceSnapshot("qwen.gguf", { processWorkingSetMB: 100 }, 101)).toBeUndefined()
+  const second = createLocalInferencePerformanceSnapshot("C:/models/QWEN3.gguf", { promptTokensPerSecond: 120 }, 200)!
+  const result = upsertLocalInferencePerformanceSnapshot([first!], second)
+  expect(result).toHaveLength(1)
+  expect(result[0]).toEqual(second)
+  expect(upsertLocalInferencePerformanceSnapshot(result, { ...second, model: "other.gguf" })).toHaveLength(2)
+})
