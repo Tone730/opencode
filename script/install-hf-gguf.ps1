@@ -101,15 +101,63 @@ if ($Filename -match '(^|/)\.\.|[\\:]|^[\\/]') { throw "Unsafe model filename." 
 $target = Join-Path $destination $Filename
 $targetDirectory = Split-Path -Parent $target
 New-Item -ItemType Directory -Force -Path $targetDirectory | Out-Null
+$encodedRevision = [uri]::EscapeDataString($Revision)
+$encodedPath = (($Filename -split '/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
+$downloadUri = "https://huggingface.co/$RepoId/resolve/$encodedRevision/$encodedPath?download=true"
+
+# Validate an existing target instead of trusting its filename alone.
 if (Test-Path -LiteralPath $target) {
-  Write-Output "Already downloaded: $target"
+  $existing = Get-Item -LiteralPath $target
+  $existingValid = $false
+  if ($existing.Length -ge 24) {
+    $existingStream = $null
+    $existingReader = $null
+    try {
+      $existingStream = [System.IO.File]::OpenRead($target)
+      $existingReader = [System.IO.BinaryReader]::new($existingStream)
+      $existingMagic = [System.Text.Encoding]::ASCII.GetString($existingReader.ReadBytes(4))
+      $existingVersion = $existingReader.ReadUInt32()
+      $existingTensors = $existingReader.ReadUInt64()
+      $existingMetadata = $existingReader.ReadUInt64()
+      $existingValid = ($existingMagic -ceq "GGUF" -and $existingVersion -ge 2 -and $existingVersion -le 3 -and $existingTensors -gt 0 -and $existingTensors -le 1000000 -and $existingMetadata -gt 0 -and $existingMetadata -le 1000000)
+    } catch {
+      $existingValid = $false
+    } finally {
+      if ($existingReader) { $existingReader.Dispose() } elseif ($existingStream) { $existingStream.Dispose() }
+    }
+  }
+  if (-not $existingValid) {
+    throw "An existing file at the target path is not a valid supported GGUF header. Move or remove it manually before retrying: $target"
+  }
+  Write-Output "Already downloaded and GGUF header validated: $target"
   exit 0
 }
 
 $partial = "$target.partial"
-$encodedRevision = [uri]::EscapeDataString($Revision)
-$encodedPath = (($Filename -split '/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
-$downloadUri = "https://huggingface.co/$RepoId/resolve/$encodedRevision/$encodedPath?download=true"
+$partialStatePath = "$partial.wicked-download.json"
+$expectedState = [ordered]@{
+  repo_id = $RepoId
+  filename = $Filename
+  revision = $Revision
+  download_url = $downloadUri
+}
+if (Test-Path -LiteralPath $partial) {
+  $resumeMatches = $false
+  if (Test-Path -LiteralPath $partialStatePath) {
+    try {
+      $priorState = Get-Content -LiteralPath $partialStatePath -Raw | ConvertFrom-Json
+      $resumeMatches = ([string]$priorState.repo_id -ceq $RepoId -and [string]$priorState.filename -ceq $Filename -and [string]$priorState.revision -ceq $Revision -and [string]$priorState.download_url -ceq $downloadUri)
+    } catch {
+      $resumeMatches = $false
+    }
+  }
+  if (-not $resumeMatches) {
+    Remove-Item -LiteralPath $partial -Force
+    Remove-Item -LiteralPath $partialStatePath -Force -ErrorAction SilentlyContinue
+    Write-Output "Discarded a partial download whose source revision could not be verified; starting fresh."
+  }
+}
+$expectedState | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $partialStatePath -Encoding UTF8
 Write-Output "Downloading $Filename"
 Write-Output "Destination: $target"
 Write-Output "A .partial file is retained if interrupted; rerun to resume."
@@ -153,6 +201,7 @@ if ($magic -cne "GGUF" -or $version -lt 2 -or $version -gt 3 -or $tensorCount -e
   throw "Downloaded file has an invalid or unsupported GGUF header; the invalid partial file was removed."
 }
 Move-Item -LiteralPath $partial -Destination $target
+Remove-Item -LiteralPath $partialStatePath -Force -ErrorAction SilentlyContinue
 $metadata = [ordered]@{
   repo_id = $RepoId
   filename = $Filename
