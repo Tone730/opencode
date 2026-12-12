@@ -95,7 +95,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [freeVramSource, setFreeVramSource] = createSignal("unavailable")
   const [ggufRepo, setGgufRepo] = createSignal("")
   const [ggufFilename, setGgufFilename] = createSignal("")
-  const [ggufVariants, setGgufVariants] = createSignal<{ filename: string; quantization: string; sizeBytes: number; recommended: boolean }[]>([])
+  const [ggufVariants, setGgufVariants] = createSignal<{ filename: string; quantization: string; sizeBytes: number; recommended: boolean; quantizationKnown?: boolean }[]>([])
+  const [ggufModelMetadata, setGgufModelMetadata] = createSignal<{ architecture: string; modelType: string; pipelineTag: string; license: string; gated: boolean }>()
   const [variantStatus, setVariantStatus] = createSignal<"idle" | "loading" | "ready" | "error">("idle")
   const [ggufDownload, setGgufDownload] = createSignal<{ status: "idle" | "starting" | "running" | "done" | "error" | "cancelled"; output: string; id?: string; progress?: number }>({ status: "idle", output: "" })
   const [ggufInventory, setGgufInventory] = createSignal<{ status: "idle" | "loading" | "ready" | "error"; output: string }>({ status: "idle", output: "" })
@@ -423,8 +424,10 @@ export function LocalModelCatalog(props: { directory?: string }) {
           if (state.data.exit !== 0) throw new Error(output || "Could not list GGUF variants.")
           const line = output.split(/\r?\n/).find((item) => item.startsWith("VARIANTS_JSON:"))
           if (!line) throw new Error("Hugging Face returned no GGUF variant metadata.")
-          const parsed = JSON.parse(line.slice("VARIANTS_JSON:".length))
-          const variants = (Array.isArray(parsed) ? parsed : [parsed]).filter((item) => typeof item.filename === "string" && item.filename.toLowerCase().endsWith(".gguf"))
+          const parsed = JSON.parse(line.slice("VARIANTS_JSON:".length)) as { architecture?: string; modelType?: string; pipelineTag?: string; license?: string; gated?: boolean; variants?: unknown[] }
+          const rawVariants = Array.isArray(parsed.variants) ? parsed.variants : Array.isArray(parsed) ? parsed : [parsed]
+          const variants = rawVariants.filter((item): item is { filename: string; quantization: string; sizeBytes: number; recommended: boolean; quantizationKnown?: boolean } => !!item && typeof item === "object" && typeof (item as { filename?: unknown }).filename === "string" && (item as { filename: string }).filename.toLowerCase().endsWith(".gguf"))
+          setGgufModelMetadata({ architecture: parsed.architecture ?? "", modelType: parsed.modelType ?? "", pipelineTag: parsed.pipelineTag ?? "", license: parsed.license ?? "", gated: parsed.gated === true })
           setGgufVariants(variants)
           setVariantStatus("ready")
           const preferred = variants.find((item) => item.recommended) ?? variants.find((item) => item.quantization.startsWith("Q4"))
@@ -687,6 +690,14 @@ export function LocalModelCatalog(props: { directory?: string }) {
           <Show when={variantStatus() === "ready" && ggufVariants().length > 0}>
             <div class="flex flex-col gap-2 rounded-md border border-border-base p-2">
               <span class="text-11-semibold text-v2-text-text-base">Available GGUF variants ({ggufVariants().length})</span>
+              <Show when={ggufModelMetadata()}>
+                {(metadata) => <div class="flex flex-wrap gap-2 text-11-regular text-v2-text-text-muted">
+                  <Show when={metadata().architecture || metadata().modelType}><span>Architecture: {metadata().architecture || metadata().modelType}</span></Show>
+                  <Show when={metadata().license}><span>License: {metadata().license}</span></Show>
+                  <Show when={metadata().gated}><Badge>Gated repository · access may require HF_TOKEN</Badge></Show>
+                  <Show when={metadata().pipelineTag && !/text-generation|conversational/i.test(metadata().pipelineTag)}><Badge>Check task compatibility: {metadata().pipelineTag}</Badge></Show>
+                </div>}
+              </Show>
               <select class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-12-regular text-v2-text-text-base" aria-label="Choose GGUF quantization variant" value={ggufFilename()} onChange={(event) => setGgufFilename(event.currentTarget.value)}>
                 <For each={ggufVariants()}>{(variant) => <option value={variant.filename}>{variant.recommended ? "Recommended · " : ""}{variant.quantization} · {variant.sizeBytes ? `${(variant.sizeBytes / 1024 / 1024 / 1024).toFixed(2)} GB` : "size unavailable"} · {variant.filename}</option>}</For>
               </select>
@@ -697,6 +708,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
                     <span class="text-11-regular text-v2-text-text-muted">{assessment().estimatedRuntimeGB ? `~${assessment().estimatedRuntimeGB.toFixed(1)} GB estimated runtime memory` : "No file size metadata"}</span>
                   </div>
                   <p class="text-11-regular text-v2-text-text-muted">{assessment().description}</p>
+                  <Show when={!ggufVariants().find((variant) => variant.filename === ggufFilename())?.quantizationKnown}><p class="text-11-regular text-v2-text-text-muted">Quantization could not be identified from this filename. Confirm the model card and quantization manually before downloading.</p></Show>
+                  <Show when={assessment().status === "not-recommended"}><Badge color="warning">Not recommended for detected memory</Badge></Show>
                   <p class="text-11-regular text-v2-text-text-muted">Budget after desktop headroom: {assessment().availableVramGB.toFixed(1)} GB VRAM + {assessment().availableSystemRamGB.toFixed(1)} GB system RAM. Estimates are conservative guidance, not a load guarantee.</p>
                 </div>
               )}</Show>
