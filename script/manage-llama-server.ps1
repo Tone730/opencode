@@ -376,7 +376,7 @@ if ($Action -eq "Benchmark") {
       productVersion = $runtimeProductVersion
       executableSha256 = $runtimeSha256
     }
-    deviceSummary = [string]$state.devices
+    deviceSummary = (@($state.devices) -join " | ")
     gpuMemory = @($gpuMemoryPeaks.Values | Sort-Object instance)
     gpuMemorySource = if ($gpuMemoryPeaks.Count -gt 0) { "Windows WDDM per-adapter dedicated-memory counters; system-wide usage, not process-attributed" } else { "unavailable (driver counters may be unsupported or disabled)" }
     context = $state.context
