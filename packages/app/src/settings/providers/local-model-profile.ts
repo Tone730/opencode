@@ -631,6 +631,27 @@ export type LocalInferencePerformanceSnapshot = {
 
 export const localInferencePerformanceStorageKey = "wicked-code.local-inference-performance.v1"
 
+export type LocalBenchmarkMemoryAssessment = {
+  level: "normal" | "elevated" | "high" | "unknown"
+  processRamPercent?: number
+  message: string
+}
+
+/** Compares sampled llama-server working set with installed RAM, not free RAM or VRAM. */
+export function assessLocalBenchmarkMemoryPressure(
+  peakWorkingSetMB?: number,
+  systemRamGB?: number,
+): LocalBenchmarkMemoryAssessment {
+  if (typeof peakWorkingSetMB !== "number" || !Number.isFinite(peakWorkingSetMB) || peakWorkingSetMB < 0 ||
+      typeof systemRamGB !== "number" || !Number.isFinite(systemRamGB) || systemRamGB <= 0) {
+    return { level: "unknown", message: "Memory pressure could not be estimated from this run; sampled process RAM and installed system RAM are required." }
+  }
+  const processRamPercent = Math.round((peakWorkingSetMB / (systemRamGB * 1024)) * 1000) / 10
+  if (processRamPercent >= 80) return { level: "high", processRamPercent, message: "High process-memory footprint: the sampled llama-server working set reached at least 80% of installed system RAM. Reduce context/batch or use a smaller quantization, then check Windows memory pressure." }
+  if (processRamPercent >= 60) return { level: "elevated", processRamPercent, message: "Elevated process-memory footprint: the sampled llama-server working set reached at least 60% of installed system RAM. Keep an eye on Windows memory pressure during longer sessions." }
+  return { level: "normal", processRamPercent, message: "Sampled llama-server working set stayed below 60% of installed system RAM." }
+}
+
 export type LocalInferenceConfigurationRecommendation = {
   model: string
   metric: "generation" | "prompt"
