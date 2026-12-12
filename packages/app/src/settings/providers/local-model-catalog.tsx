@@ -164,7 +164,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     setHardwareScan({ status: "scanning", output: "Reading Windows GPU adapters and installed memory…" })
     try {
       const created = await server.api.shell.create({
-        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/2289a95902b04cb3a64414946e0070e2120827d3/script/detect-local-hardware.ps1\').Content; & ([scriptblock]::Create($source))"',
+        command: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$source = (Invoke-WebRequest -UseBasicParsing -Uri \'https://raw.githubusercontent.com/Tone730/opencode/2666ad7b90673b8f3530d4a89aa12b1eb969df13/script/detect-local-hardware.ps1\').Content; & ([scriptblock]::Create($source))"',
         cwd: props.directory,
         location: location(),
         timeout: 60_000,
