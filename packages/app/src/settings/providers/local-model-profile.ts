@@ -623,6 +623,9 @@ export type LocalInferencePerformanceSnapshot = {
   promptTokensPerSecond?: number
   generationTokensPerSecond?: number
   processWorkingSetMB?: number
+  peakMemoryAboveBaselineMB?: number
+  medianLatencyMs?: number
+  sampleRuns?: number
   uptimeSeconds?: number
 }
 
@@ -635,6 +638,10 @@ export type LocalInferenceConfigurationRecommendation = {
   slowest: LocalInferencePerformanceSnapshot
   improvementPercent: number
   comparedConfigurations: number
+  bestRunCount: number
+  bestMedianLatencyMs?: number
+  bestPeakWorkingSetMB?: number
+  bestPeakMemoryAboveBaselineMB?: number
 }
 
 /**
@@ -651,8 +658,8 @@ export function recommendLocalInferenceConfiguration(
   const modelCandidates = snapshots.filter((item) =>
     item.model.toLowerCase() === model && !!item.configuration?.trim(),
   )
-  // Never compare a repeatable benchmark against an opportunistic diagnostics
-  // scrape. Once benchmark data exists, recommendations use benchmark runs only.
+  // Benchmark history is compared only with benchmark history. Diagnostics remain
+  // a fallback when no repeatable benchmark has been recorded for this model.
   const benchmarkCandidates = modelCandidates.filter((item) => item.source === "benchmark")
   const candidates = benchmarkCandidates.length > 0
     ? benchmarkCandidates
@@ -670,19 +677,36 @@ export function recommendLocalInferenceConfiguration(
   const metric = generation.length >= 2 ? "generation" : prompt.length >= 2 ? "prompt" : undefined
   if (!metric) return undefined
   const measured = metric === "generation" ? generation : prompt
-  const distinct = new Map<string, LocalInferencePerformanceSnapshot>()
+  const grouped = new Map<string, LocalInferencePerformanceSnapshot[]>()
   for (const item of measured) {
     const key = item.configuration!.trim()
-    const previous = distinct.get(key)
-    const value = metric === "generation" ? item.generationTokensPerSecond! : item.promptTokensPerSecond!
-    const previousValue = previous ? (metric === "generation" ? previous.generationTokensPerSecond! : previous.promptTokensPerSecond!) : -1
-    if (!previous || value > previousValue) distinct.set(key, item)
+    grouped.set(key, [...(grouped.get(key) ?? []), item])
   }
-  const values = [...distinct.values()]
-  if (values.length < 2) return undefined
-  const rate = (item: LocalInferencePerformanceSnapshot) => metric === "generation" ? item.generationTokensPerSecond! : item.promptTokensPerSecond!
-  const best = values.reduce((current, item) => rate(item) > rate(current) ? item : current)
-  const slowest = values.reduce((current, item) => rate(item) < rate(current) ? item : current)
+  const median = (values: number[]) => {
+    const sorted = [...values].sort((a, b) => a - b)
+    const middle = Math.floor(sorted.length / 2)
+    return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
+  }
+  const aggregates = [...grouped.entries()].map(([configuration, runs]) => {
+    const rates = runs.map((item) => metric === "generation" ? item.generationTokensPerSecond! : item.promptTokensPerSecond!)
+    const latest = runs.reduce((a, b) => a.capturedAt > b.capturedAt ? a : b)
+    const latency = runs.flatMap((item) => item.medianLatencyMs === undefined ? [] : [item.medianLatencyMs])
+    const peak = runs.flatMap((item) => item.processWorkingSetMB === undefined ? [] : [item.processWorkingSetMB])
+    const peakDelta = runs.flatMap((item) => item.peakMemoryAboveBaselineMB === undefined ? [] : [item.peakMemoryAboveBaselineMB])
+    return {
+      ...latest,
+      configuration,
+      ...(metric === "generation" ? { generationTokensPerSecond: median(rates) } : { promptTokensPerSecond: median(rates) }),
+      runCount: runs.length,
+      medianLatencyMs: latency.length ? median(latency) : undefined,
+      peakWorkingSetMB: peak.length ? Math.max(...peak) : undefined,
+      peakMemoryAboveBaselineMB: peakDelta.length ? Math.max(...peakDelta) : undefined,
+    }
+  })
+  if (aggregates.length < 2) return undefined
+  const rate = (item: typeof aggregates[number]) => metric === "generation" ? item.generationTokensPerSecond! : item.promptTokensPerSecond!
+  const best = aggregates.reduce((current, item) => rate(item) > rate(current) ? item : current)
+  const slowest = aggregates.reduce((current, item) => rate(item) < rate(current) ? item : current)
   const baseline = rate(slowest)
   if (baseline <= 0) return undefined
   return {
@@ -691,7 +715,11 @@ export function recommendLocalInferenceConfiguration(
     best,
     slowest,
     improvementPercent: Math.round(((rate(best) - baseline) / baseline) * 1000) / 10,
-    comparedConfigurations: values.length,
+    comparedConfigurations: aggregates.length,
+    bestRunCount: best.runCount,
+    bestMedianLatencyMs: best.medianLatencyMs,
+    bestPeakWorkingSetMB: best.peakWorkingSetMB,
+    bestPeakMemoryAboveBaselineMB: best.peakMemoryAboveBaselineMB,
   }
 }
 
@@ -709,6 +737,9 @@ export function createLocalInferencePerformanceSnapshot(
   if (finite(telemetry.promptTokensPerSecond)) snapshot.promptTokensPerSecond = telemetry.promptTokensPerSecond
   if (finite(telemetry.generationTokensPerSecond)) snapshot.generationTokensPerSecond = telemetry.generationTokensPerSecond
   if (finite(telemetry.processWorkingSetMB)) snapshot.processWorkingSetMB = telemetry.processWorkingSetMB
+  if (finite(telemetry.peakMemoryAboveBaselineMB)) snapshot.peakMemoryAboveBaselineMB = telemetry.peakMemoryAboveBaselineMB
+  if (finite(telemetry.medianLatencyMs)) snapshot.medianLatencyMs = telemetry.medianLatencyMs
+  if (finite(telemetry.sampleRuns)) snapshot.sampleRuns = telemetry.sampleRuns
   if (finite(telemetry.uptimeSeconds)) snapshot.uptimeSeconds = telemetry.uptimeSeconds
   if (snapshot.promptTokensPerSecond === undefined && snapshot.generationTokensPerSecond === undefined) return undefined
   return snapshot
@@ -720,17 +751,31 @@ export function upsertLocalInferencePerformanceSnapshot(
 ): LocalInferencePerformanceSnapshot[] {
   const sameModel = (item: LocalInferencePerformanceSnapshot) => item.model.toLowerCase() === next.model.toLowerCase()
   const sameConfiguration = (item: LocalInferencePerformanceSnapshot) => (item.configuration ?? "default") === (next.configuration ?? "default")
-  const retained = snapshots.filter((item) => !(sameModel(item) && sameConfiguration(item)))
-  const updated = [next, ...retained]
-  // Keep up to five distinct configurations per model and forty observations overall.
-  const modelCounts = new Map<string, number>()
-  return updated.filter((item) => {
-    const key = item.model.toLowerCase()
-    const count = modelCounts.get(key) ?? 0
-    if (count >= 5) return false
-    modelCounts.set(key, count + 1)
+  const sameSource = (item: LocalInferencePerformanceSnapshot) => (item.source ?? "diagnostics") === (next.source ?? "diagnostics")
+  const matching = snapshots.filter((item) => sameModel(item) && sameConfiguration(item) && sameSource(item))
+  // Keep five independent benchmark runs per configuration; opportunistic
+  // diagnostics continue to replace their previous observation.
+  const retained = next.source === "benchmark"
+    ? [...matching, next].sort((a, b) => b.capturedAt - a.capturedAt).slice(0, 5).concat(
+        snapshots.filter((item) => !(sameModel(item) && sameConfiguration(item) && sameSource(item))),
+      )
+    : [next, ...snapshots.filter((item) => !(sameModel(item) && sameConfiguration(item) && sameSource(item)))]
+  const modelConfigurationCounts = new Map<string, Set<string>>()
+  const modelRunCounts = new Map<string, Map<string, number>>()
+  return retained.sort((a, b) => b.capturedAt - a.capturedAt).filter((item) => {
+    const modelKey = item.model.toLowerCase()
+    const configKey = item.configuration ?? "default"
+    const configs = modelConfigurationCounts.get(modelKey) ?? new Set<string>()
+    const runs = modelRunCounts.get(modelKey) ?? new Map<string, number>()
+    const count = runs.get(configKey) ?? 0
+    if (!configs.has(configKey) && configs.size >= 5) return false
+    if (count >= (item.source === "benchmark" ? 5 : 1)) return false
+    configs.add(configKey)
+    runs.set(configKey, count + 1)
+    modelConfigurationCounts.set(modelKey, configs)
+    modelRunCounts.set(modelKey, runs)
     return true
-  }).slice(0, 40)
+  }).slice(0, 100)
 }
 
 export function loadLocalInferencePerformanceSnapshots(): LocalInferencePerformanceSnapshot[] {
