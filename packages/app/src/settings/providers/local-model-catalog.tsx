@@ -305,7 +305,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     try {
       const model = serverModelPath().trim().replace(/'/g, "''")
       const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers} -Backend ${serverBackend()}${tensorSplit ? ` -TensorSplit '${tensorSplit}'` : ""} -Threads ${threads} -BatchSize ${batchSize} -UbatchSize ${ubatchSize}` : ` -Port ${port}`
-      const command = `if ('${action}' -eq 'Start') { $scriptRoot = Join-Path $env:LOCALAPPDATA 'WickedCode\\scripts'; New-Item -ItemType Directory -Force -Path $scriptRoot | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/83ba27f0e9db83356b2498d142206e5f6c3027ed/script/inspect-gguf.ps1' -OutFile (Join-Path $scriptRoot 'inspect-gguf.ps1') }; $source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/428b121bee8633148dd95aaa768912df1e01739c/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
+      const command = `if ('${action}' -eq 'Start') { $scriptRoot = Join-Path $env:LOCALAPPDATA 'WickedCode\\scripts'; New-Item -ItemType Directory -Force -Path $scriptRoot | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/83ba27f0e9db83356b2498d142206e5f6c3027ed/script/inspect-gguf.ps1' -OutFile (Join-Path $scriptRoot 'inspect-gguf.ps1') }; $source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/8c9e6a538b19d15c8a8546c1bf4da2370d669992/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
@@ -347,6 +347,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   report.telemetry?.uptimeSeconds !== null && report.telemetry?.uptimeSeconds !== undefined ? `Uptime: ${Math.floor(report.telemetry.uptimeSeconds / 60)}m ${report.telemetry.uptimeSeconds % 60}s` : "",
                   report.telemetry?.promptTokensPerSecond !== null && report.telemetry?.promptTokensPerSecond !== undefined ? `Prompt processing: ${report.telemetry.promptTokensPerSecond.toFixed(2)} tokens/s` : "",
                   report.telemetry?.generationTokensPerSecond !== null && report.telemetry?.generationTokensPerSecond !== undefined ? `Generation: ${report.telemetry.generationTokensPerSecond.toFixed(2)} tokens/s` : "",
+                  report.telemetry?.metricsAvailable ? "llama.cpp metrics: available" : "",
                   report.telemetry?.metricsAvailable ? "llama.cpp /metrics endpoint: available" : "",
                   "",
                   "Recovery suggestions:",
