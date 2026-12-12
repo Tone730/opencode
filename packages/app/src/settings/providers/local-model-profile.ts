@@ -612,3 +612,62 @@ export function persistLocalInferenceProfiles(profiles: SavedLocalInferenceProfi
   }
 }
 
+
+export type LocalInferencePerformanceSnapshot = {
+  model: string
+  capturedAt: number
+  promptTokensPerSecond?: number
+  generationTokensPerSecond?: number
+  processWorkingSetMB?: number
+  uptimeSeconds?: number
+}
+
+export const localInferencePerformanceStorageKey = "wicked-code.local-inference-performance.v1"
+
+export function createLocalInferencePerformanceSnapshot(
+  modelPath: string,
+  telemetry: Omit<LocalInferencePerformanceSnapshot, "model" | "capturedAt">,
+  capturedAt = Date.now(),
+): LocalInferencePerformanceSnapshot | undefined {
+  const model = modelPath.replace(/\\\\/g, "/").split("/").pop()?.trim()
+  if (!model) return undefined
+  const finite = (value: number | undefined) => value !== undefined && Number.isFinite(value) && value >= 0
+  const snapshot: LocalInferencePerformanceSnapshot = { model, capturedAt }
+  if (finite(telemetry.promptTokensPerSecond)) snapshot.promptTokensPerSecond = telemetry.promptTokensPerSecond
+  if (finite(telemetry.generationTokensPerSecond)) snapshot.generationTokensPerSecond = telemetry.generationTokensPerSecond
+  if (finite(telemetry.processWorkingSetMB)) snapshot.processWorkingSetMB = telemetry.processWorkingSetMB
+  if (finite(telemetry.uptimeSeconds)) snapshot.uptimeSeconds = telemetry.uptimeSeconds
+  if (snapshot.promptTokensPerSecond === undefined && snapshot.generationTokensPerSecond === undefined) return undefined
+  return snapshot
+}
+
+export function upsertLocalInferencePerformanceSnapshot(
+  snapshots: LocalInferencePerformanceSnapshot[],
+  next: LocalInferencePerformanceSnapshot,
+): LocalInferencePerformanceSnapshot[] {
+  return [next, ...snapshots.filter((item) => item.model.toLowerCase() !== next.model.toLowerCase())].slice(0, 20)
+}
+
+export function loadLocalInferencePerformanceSnapshots(): LocalInferencePerformanceSnapshot[] {
+  if (typeof window === "undefined") return []
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(localInferencePerformanceStorageKey) ?? "[]")
+    if (!Array.isArray(value)) return []
+    return value.filter((item): item is LocalInferencePerformanceSnapshot =>
+      !!item && typeof item === "object" && typeof item.model === "string" &&
+      typeof item.capturedAt === "number" && Number.isFinite(item.capturedAt) &&
+      (item.promptTokensPerSecond === undefined || (typeof item.promptTokensPerSecond === "number" && Number.isFinite(item.promptTokensPerSecond) && item.promptTokensPerSecond >= 0)) &&
+      (item.generationTokensPerSecond === undefined || (typeof item.generationTokensPerSecond === "number" && Number.isFinite(item.generationTokensPerSecond) && item.generationTokensPerSecond >= 0)) &&
+      (item.processWorkingSetMB === undefined || (typeof item.processWorkingSetMB === "number" && Number.isFinite(item.processWorkingSetMB) && item.processWorkingSetMB >= 0)) &&
+      (item.uptimeSeconds === undefined || (typeof item.uptimeSeconds === "number" && Number.isFinite(item.uptimeSeconds) && item.uptimeSeconds >= 0)),
+    ).slice(0, 20)
+  } catch { return [] }
+}
+
+export function persistLocalInferencePerformanceSnapshots(snapshots: LocalInferencePerformanceSnapshot[]) {
+  if (typeof window === "undefined") return false
+  try {
+    window.localStorage.setItem(localInferencePerformanceStorageKey, JSON.stringify(snapshots.slice(0, 20)))
+    return true
+  } catch { return false }
+}
