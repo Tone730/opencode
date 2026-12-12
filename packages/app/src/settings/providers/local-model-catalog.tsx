@@ -402,6 +402,41 @@ export function LocalModelCatalog(props: { directory?: string }) {
     }
   }
 
+  const cleanupStaleGgufPartials = async () => {
+    if (ggufInventory().status === "loading" || ggufDownload().status === "running" || ggufDownload().status === "starting") return
+    if (!window.confirm("Remove only GGUF .partial downloads older than 7 days from Wicked Code model storage? Installed models will not be touched.")) return
+    try {
+      const command = "$root = Join-Path $env:LOCALAPPDATA 'WickedCode\\models'; if (-not (Test-Path -LiteralPath $root)) { 'No Wicked Code model folder exists.'; exit 0 }; $cutoff = [DateTime]::UtcNow.AddDays(-7); $partials = @(Get-ChildItem -LiteralPath $root -Filter '*.gguf.partial' -File -Recurse | Where-Object { $_.LastWriteTimeUtc -lt $cutoff }); foreach ($item in $partials) { $state = $item.FullName + '.wicked-download.json'; Remove-Item -LiteralPath $item.FullName -Force; Remove-Item -LiteralPath $state -Force -ErrorAction SilentlyContinue }; 'Removed {0} stale partial download(s); active/recent downloads and installed models were left untouched.' -f $partials.Count"
+      const created = await server.api.shell.create({
+        command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodePowerShellCommand(command)}`,
+        cwd: props.directory,
+        location: location(),
+        timeout: 60_000,
+        metadata: { purpose: "wicked-code-gguf-stale-partial-cleanup" },
+      })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id: created.data.id, location: location() }),
+          server.api.shell.output({ id: created.data.id, location: location(), cursor, limit: 8_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || "Stale partial cleanup failed.")
+          showToast({ variant: "success", title: "Stale download cleanup complete", description: output.trim() })
+          await refreshGgufInventory()
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+      throw new Error("Timed out waiting for stale partial cleanup.")
+    } catch (error) {
+      showToast({ title: "Could not clean stale downloads", description: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
   const findGgufVariants = async () => {
     const repo = ggufRepo().trim()
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(repo)) {
@@ -696,6 +731,10 @@ export function LocalModelCatalog(props: { directory?: string }) {
             </Button>
             <span class="text-11-regular text-v2-text-text-muted">Saved under %LOCALAPPDATA%\\WickedCode\\models</span>
           </div>
+          <Button size="normal" variant="ghost-muted" disabled={ggufInventory().status === "loading" || ggufDownload().status === "running" || ggufDownload().status === "starting"} onClick={() => void cleanupStaleGgufPartials()}>
+            <Icon name="trash-2" />Clean stale partials (7+ days)
+          </Button>
+          <p class="text-11-regular text-v2-text-text-muted">Only abandoned partial downloads older than seven days are eligible. Installed models are never removed.</p>
           <Show when={variantStatus() === "ready" && ggufVariants().length > 0}>
             <div class="flex flex-col gap-2 rounded-md border border-border-base p-2">
               <span class="text-11-semibold text-v2-text-text-base">Available GGUF variants ({ggufVariants().length})</span>
