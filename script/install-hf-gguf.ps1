@@ -134,6 +134,7 @@ if ($partialInfo.Length -lt 24) {
   throw "Downloaded file is too small to contain a GGUF header; the invalid partial file was removed."
 }
 $validationStream = [System.IO.File]::OpenRead($partial)
+$validationReader = $null
 try {
   $validationReader = [System.IO.BinaryReader]::new($validationStream)
   $magic = [System.Text.Encoding]::ASCII.GetString($validationReader.ReadBytes(4))
