@@ -179,6 +179,33 @@ function Get-LocalServerTelemetry {
   return $telemetry
 }
 
+function Get-LocalGpuMemorySnapshot {
+  # Windows WDDM counters are vendor-neutral and expose dedicated memory
+  # usage per adapter instance for AMD and NVIDIA when the driver publishes them.
+  try {
+    $counter = Get-Counter -Counter '\\GPU Adapter Memory(*)\\Dedicated Usage' -ErrorAction Stop
+    return @($counter.CounterSamples | Where-Object { $_.InstanceName } | ForEach-Object {
+      [ordered]@{
+        instance = [string]$_.InstanceName
+        dedicatedMB = [Math]::Round(([double]$_.CookedValue / 1MB), 1)
+        source = "Windows GPU Adapter Memory performance counter"
+      }
+    })
+  } catch {
+    return @()
+  }
+}
+
+function Update-LocalGpuMemoryPeaks {
+  param([hashtable]$Peaks)
+  foreach ($sample in @(Get-LocalGpuMemorySnapshot)) {
+    $key = [string]$sample.instance
+    if (-not $Peaks.ContainsKey($key) -or [double]$sample.dedicatedMB -gt [double]$Peaks[$key].dedicatedMB) {
+      $Peaks[$key] = $sample
+    }
+  }
+}
+
 if ($Action -eq "Benchmark") {
   if ($WarmupRuns -lt 0 -or $WarmupRuns -gt 3) { throw "Warm-up runs must be between 0 and 3." }
   if ($SampleRuns -lt 2 -or $SampleRuns -gt 10) { throw "Benchmark sample runs must be between 2 and 10." }
@@ -189,6 +216,22 @@ if ($Action -eq "Benchmark") {
     throw "The recorded local server is not healthy or does not belong to Wicked Code. Run Diagnostics and restart it before benchmarking."
   }
   $benchmarkPort = [int]$state.port
+  $runtimeFileVersion = $null
+  $runtimeProductVersion = $null
+  $runtimeSha256 = $null
+  $runtimeManifestBackend = $null
+  try {
+    $versionInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+    $runtimeFileVersion = $versionInfo.FileVersion
+    $runtimeProductVersion = $versionInfo.ProductVersion
+  } catch { }
+  try { $runtimeSha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant() } catch { }
+  try {
+    if (Test-Path -LiteralPath $runtimeManifest -PathType Leaf) {
+      $manifest = Get-Content -LiteralPath $runtimeManifest -Raw | ConvertFrom-Json
+      if ($manifest.backend) { $runtimeManifestBackend = [string]$manifest.backend }
+    }
+  } catch { }
   $benchmarkUri = "http://127.0.0.1:$benchmarkPort/v1/completions"
   $promptSuite = @(
     [ordered]@{ id = "code"; prompt = "Write a concise Python function that validates a list of integers, removes duplicates while preserving order, and includes a short docstring. Return code only." },
@@ -198,8 +241,9 @@ if ($Action -eq "Benchmark") {
   # Poll the local server process while each request is in flight so short-lived
   # working-set spikes are not hidden by before/after-only snapshots.
   Add-Type -AssemblyName System.Net.Http
+  $gpuMemoryPeaks = @{}
   function Invoke-LocalBenchmarkRequest {
-    param([string]$Uri, [string]$Body, [int]$ProcessId)
+    param([string]$Uri, [string]$Body, [int]$ProcessId, [hashtable]$GpuMemoryPeaks)
     $client = [System.Net.Http.HttpClient]::new()
     $client.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
     $content = [System.Net.Http.StringContent]::new($Body, [Text.Encoding]::UTF8, "application/json")
@@ -207,6 +251,7 @@ if ($Action -eq "Benchmark") {
     $cancellation.CancelAfter([TimeSpan]::FromSeconds(180))
     $response = $null
     $peakMB = $null
+    $lastGpuSampleAt = [DateTime]::MinValue
     try {
       $task = $client.PostAsync([Uri]$Uri, $content, $cancellation.Token)
       while (-not $task.IsCompleted) {
@@ -216,6 +261,10 @@ if ($Action -eq "Benchmark") {
           $workingSet = [Math]::Round($processSnapshot.WorkingSet64 / 1MB, 1)
           if ($null -eq $peakMB -or $workingSet -gt $peakMB) { $peakMB = $workingSet }
         } catch { }
+        if (([DateTime]::UtcNow - $lastGpuSampleAt).TotalSeconds -ge 1) {
+          Update-LocalGpuMemoryPeaks -Peaks $GpuMemoryPeaks
+          $lastGpuSampleAt = [DateTime]::UtcNow
+        }
         Start-Sleep -Milliseconds 200
       }
       $response = $task.GetAwaiter().GetResult()
@@ -230,7 +279,7 @@ if ($Action -eq "Benchmark") {
         $workingSet = [Math]::Round($processSnapshot.WorkingSet64 / 1MB, 1)
         if ($null -eq $peakMB -or $workingSet -gt $peakMB) { $peakMB = $workingSet }
       } catch { }
-      return [ordered]@{ response = $parsed; peakWorkingSetMB = $peakMB }
+      Update-LocalGpuMemoryPeaks -Peaks $GpuMemoryPeaks\n      return [ordered]@{ response = $parsed; peakWorkingSetMB = $peakMB }
     } finally {
       if ($response) { $response.Dispose() }
       $content.Dispose()
@@ -250,7 +299,7 @@ if ($Action -eq "Benchmark") {
     for ($run = 0; $run -lt ($WarmupRuns + $SampleRuns); $run++) {
       $timer = [System.Diagnostics.Stopwatch]::StartNew()
       try {
-        $requestResult = Invoke-LocalBenchmarkRequest -Uri $benchmarkUri -Body $requestBody -ProcessId ([int]$state.pid)
+        $requestResult = Invoke-LocalBenchmarkRequest -Uri $benchmarkUri -Body $requestBody -ProcessId ([int]$state.pid) -GpuMemoryPeaks $gpuMemoryPeaks
         $response = $requestResult.response
         $samplePeakMemoryMB = $requestResult.peakWorkingSetMB
         if ($null -ne $samplePeakMemoryMB -and ($null -eq $peakMemoryMB -or $samplePeakMemoryMB -gt $peakMemoryMB)) { $peakMemoryMB = $samplePeakMemoryMB }
@@ -320,6 +369,14 @@ if ($Action -eq "Benchmark") {
   $report = [ordered]@{
     model = [IO.Path]::GetFileName([string]$state.model)
     backend = $state.backend
+    runtime = [ordered]@{
+      backend = $runtimeManifestBackend
+      fileVersion = $runtimeFileVersion
+      productVersion = $runtimeProductVersion
+      executableSha256 = $runtimeSha256
+    }
+    gpuMemory = @($gpuMemoryPeaks.Values | Sort-Object instance)
+    gpuMemorySource = if ($gpuMemoryPeaks.Count -gt 0) { "Windows WDDM per-adapter dedicated-memory counters; system-wide usage, not process-attributed" } else { "unavailable (driver counters may be unsupported or disabled)" }
     context = $state.context
     gpuLayers = $state.gpuLayers
     port = $benchmarkPort
@@ -335,7 +392,7 @@ if ($Action -eq "Benchmark") {
     promptSummaries = $promptSummaries
     samples = $samples
     measuredAtUtc = [DateTime]::UtcNow.ToString("o")
-    note = "Three-prompt local suite (code, reasoning, structured output); compare only the same model, suite, runtime build, and hardware. Wall-clock rates include request overhead when llama.cpp timing is unavailable."
+    note = "Three-prompt local suite (code, reasoning, structured output); compare only the same model, suite, runtime fingerprint, and hardware. GPU dedicated-memory samples are system-wide per-adapter counters, not memory attributable solely to llama-server. Wall-clock rates include request overhead when llama.cpp timing is unavailable."
   }
   Write-Output ("BENCHMARK_JSON:" + ($report | ConvertTo-Json -Depth 6 -Compress))
   exit 0
