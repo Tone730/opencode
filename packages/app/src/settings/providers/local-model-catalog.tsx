@@ -4,7 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerRecovery, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const groups = [
   {
@@ -333,6 +333,10 @@ export function LocalModelCatalog(props: { directory?: string }) {
             if (reportLine) {
               try {
                 const report = JSON.parse(reportLine.slice("DIAGNOSTICS_JSON:".length)) as { status?: string; pid?: number; port?: number; model?: string; backend?: string; devices?: { supported?: boolean; exitCode?: number | null; summary?: string }; telemetry?: { processWorkingSetMB?: number | null; processPrivateMemoryMB?: number | null; processCpuSeconds?: number | null; uptimeSeconds?: number | null; promptTokensPerSecond?: number | null; generationTokensPerSecond?: number | null; metricsAvailable?: boolean; metricSamples?: string[] }; hints?: string[]; stdout?: string[]; stderr?: string[] }
+                const recovery = recommendLocalServerRecovery(
+                  [...(report.stdout ?? []), ...(report.stderr ?? []), ...(report.hints ?? [])].join("\n"),
+                  { contextTokens: context, gpuLayers, batchSize, ubatchSize, backend: serverBackend() },
+                )
                 displayOutput = [
                   `Status: ${report.status ?? "unknown"}`,
                   report.pid ? `PID: ${report.pid}` : "",
@@ -350,8 +354,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   report.telemetry?.metricsAvailable ? "llama.cpp metrics: available" : "",
                   report.telemetry?.metricsAvailable ? "llama.cpp /metrics endpoint: available" : "",
                   "",
-                  "Recovery suggestions:",
-                  ...(report.hints ?? []).map((hint) => `• ${hint}`),
+                  `Adaptive recovery: ${recovery.title}`,
+                  ...recovery.steps.map((step) => `• ${step}`),
+                  ...(report.hints ?? []).map((hint) => `Server hint: ${hint}`),
                   "",
                   "Recent server output:",
                   ...(report.stdout ?? []),
