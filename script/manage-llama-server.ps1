@@ -208,7 +208,7 @@ if ($Action -eq "Benchmark") {
     $response = $null
     $peakMB = $null
     try {
-      $task = $client.PostAsync($Uri, $content, $cancellation.Token)
+      $task = $client.PostAsync([Uri]$Uri, $content, $cancellation.Token)
       while (-not $task.IsCompleted) {
         try {
           $processSnapshot = Get-Process -Id $ProcessId -ErrorAction Stop
