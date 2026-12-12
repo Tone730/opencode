@@ -41,7 +41,9 @@ const MemoryToolInput = Schema.Struct({
 export function knowledgePath(directory: string, projectDirectory: string, scope: "project" | "personal") {
   if (scope === "personal") return path.join(directory, "memory", "knowledge.json")
   const name = path.basename(projectDirectory).replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 48) || "project"
-  const hash = createHash("sha256").update(path.resolve(projectDirectory).toLowerCase()).digest("hex").slice(0, 12)
+  const resolved = path.resolve(projectDirectory)
+  const identity = process.platform === "win32" ? resolved.toLowerCase() : resolved
+  const hash = createHash("sha256").update(identity).digest("hex").slice(0, 12)
   return path.join(directory, "memory", "projects", name + "-" + hash, "knowledge.json")
 }
 
@@ -49,13 +51,13 @@ export function upsertKnowledge(entries: ReadonlyArray<typeof KnowledgeEntry.Typ
   instruction: string
   response: string
   category: string
-}) {
+}, now = new Date().toISOString()) {
   const key = input.instruction.trim().toLowerCase()
   const existing = entries.find((entry) => entry.instruction.trim().toLowerCase() === key && entry.category === input.category)
   const next = {
     ...input,
     id: existing?.id ?? randomUUID(),
-    created: existing?.created ?? new Date().toISOString(),
+    created: existing?.created ?? now,
   }
   return [...entries.filter((entry) => entry.id !== next.id), next].slice(-1_000)
 }
