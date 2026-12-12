@@ -402,6 +402,51 @@ export function LocalModelCatalog(props: { directory?: string }) {
     }
   }
 
+  const removeSelectedGgufModel = async () => {
+    const selected = serverModelPath().trim()
+    if (!selected) {
+      showToast({ title: "Choose a model first", description: "Select a downloaded GGUF model from the inventory." })
+      return
+    }
+    if (llamaServer().status === "running" || llamaServer().status === "starting" || llamaServer().status === "stopping") {
+      showToast({ title: "Stop the local server first", description: "A model cannot be removed while the inference server may be using it." })
+      return
+    }
+    if (!window.confirm(`Permanently remove this GGUF model and its Wicked Code metadata sidecar?\n\n${selected}\n\nThis does not remove other files.`)) return
+    try {
+      const escapedPath = selected.replace(/'/g, "''")
+      const command = `$root = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'WickedCode\\models')).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar; $candidate = [IO.Path]::GetFullPath('${escapedPath}'); if (-not $candidate.EndsWith('.gguf', [StringComparison]::OrdinalIgnoreCase)) { throw 'Only GGUF model files can be removed here.' }; if (-not $candidate.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw 'Refusing to remove a file outside Wicked Code model storage.' }; if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw 'The selected model no longer exists.' }; Remove-Item -LiteralPath $candidate -Force -ErrorAction Stop; $sidecar = $candidate + '.wicked-model.json'; if (Test-Path -LiteralPath $sidecar -PathType Leaf) { Remove-Item -LiteralPath $sidecar -Force -ErrorAction Stop }; 'Removed GGUF model and matching metadata sidecar: ' + $candidate`
+      const created = await server.api.shell.create({
+        command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodePowerShellCommand(command)}`,
+        cwd: props.directory,
+        location: location(),
+        timeout: 60_000,
+        metadata: { purpose: "wicked-code-remove-local-gguf-model" },
+      })
+      let cursor = 0
+      let output = ""
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const [state, page] = await Promise.all([
+          server.api.shell.get({ id: created.data.id, location: location() }),
+          server.api.shell.output({ id: created.data.id, location: location(), cursor, limit: 8_000 }),
+        ])
+        cursor = page.data.cursor
+        output += page.data.output
+        if (state.data.status !== "running") {
+          if (state.data.exit !== 0) throw new Error(output || "Model removal failed.")
+          setServerModelPath("")
+          showToast({ variant: "success", title: "GGUF model removed", description: output.trim() })
+          await refreshGgufInventory()
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+      throw new Error("Timed out waiting for model removal.")
+    } catch (error) {
+      showToast({ title: "Could not remove GGUF model", description: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
   const cleanupStaleGgufPartials = async () => {
     if (ggufInventory().status === "loading" || ggufDownload().status === "running" || ggufDownload().status === "starting") return
     if (!window.confirm("Remove only GGUF .partial downloads older than 7 days from Wicked Code model storage? Installed models will not be touched.")) return
@@ -800,6 +845,10 @@ export function LocalModelCatalog(props: { directory?: string }) {
               </select>
             </label>
           </Show>
+          <Button size="normal" variant="danger" disabled={!serverModelPath().trim() || ggufInventory().status === "loading" || llamaServer().status === "running" || llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void removeSelectedGgufModel()}>
+            <Icon name="trash-2" />Remove selected model
+          </Button>
+          <p class="text-11-regular text-v2-text-text-muted">Removal is limited to the selected GGUF and its matching metadata file inside Wicked Code model storage.</p>
         </div>
         <div class="rounded-md border border-border-base p-3 flex flex-col gap-2">
           <div class="flex flex-col gap-1">
