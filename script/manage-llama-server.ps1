@@ -10,7 +10,8 @@ param(
   [int]$BatchSize = 256,
   [int]$UbatchSize = 128,
   [ValidateSet("Auto", "CUDA", "Vulkan", "CPU")]
-  [string]$Backend = "Auto"
+  [string]$Backend = "Auto",
+  [string]$TensorSplit = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -75,6 +76,8 @@ function Get-RuntimeDevices {
       hasCudaDevice = $hasCudaDevice
       hasVulkanDevice = $hasVulkanDevice
       hasGpuDevice = ($hasCudaDevice -or $hasVulkanDevice)
+      devices = $enumeratedDevices
+      deviceCount = $enumeratedDevices.Count
     }
   } catch {
     return [ordered]@{ supported = $false; exitCode = $null; output = @(); summary = $_.Exception.Message }
@@ -213,6 +216,21 @@ if ($Backend -eq "Vulkan" -and $installedBackend -ne "vulkan") {
   throw "Vulkan was requested, but the installed runtime backend is '$installedBackend'. Reinstall the Vulkan runtime or choose Auto/CPU."
 }
 if ($Backend -eq "CPU") { $GpuLayers = 0 }
+if (-not [string]::IsNullOrWhiteSpace($TensorSplit)) {
+  $splitParts = @($TensorSplit -split ',')
+  $splitValues = @()
+  foreach ($part in $splitParts) {
+    $value = 0.0
+    if (-not [double]::TryParse($part.Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$value) -or
+        [double]::IsNaN($value) -or [double]::IsInfinity($value) -or $value -le 0) {
+      throw "Tensor split must be comma-separated positive numeric ratios, for example 1,1 or 2,1."
+    }
+    $splitValues += $value
+  }
+  if ($splitValues.Count -lt 2 -or $splitValues.Count -gt 16) {
+    throw "Tensor split requires 2 to 16 positive ratios; leave it blank for automatic single-device placement."
+  }
+}
 $deviceReport = Get-RuntimeDevices
 if ($deviceReport.supported) {
   Write-Output ("DEVICE_SCAN|supported=true|cuda=$($deviceReport.hasCudaDevice)|vulkan=$($deviceReport.hasVulkanDevice)|output=" + ($deviceReport.summary -replace "[\r\n|]", " "))
@@ -227,7 +245,19 @@ if ($deviceReport.supported) {
     $GpuLayers = 0
     $effectiveBackend = "cpu-fallback"
   }
+  if (-not [string]::IsNullOrWhiteSpace($TensorSplit)) {
+    if (-not $deviceReport.devices -or $deviceReport.devices.Count -lt 2) {
+      throw "A tensor split was requested, but llama.cpp did not enumerate at least two GPU devices. Clear Tensor Split or verify the runtime backend."
+    }
+    if ($splitValues.Count -ne $deviceReport.devices.Count) {
+      throw "Tensor split has $($splitValues.Count) ratios but llama.cpp enumerated $($deviceReport.devices.Count) devices. Supply one ratio per enumerated device in listed order."
+    }
+    Write-Output ("MULTI_GPU|devices=$($deviceReport.deviceCount)|tensorSplit=$TensorSplit|placement=explicit")
+  }
 } else {
+  if (-not [string]::IsNullOrWhiteSpace($TensorSplit)) {
+    throw "Cannot apply tensor split because llama.cpp device enumeration failed."
+  }
   Write-Warning "llama.cpp device enumeration was unavailable or returned an error: $($deviceReport.summary). Automatic GPU selection remains unverified."
   if ($Backend -eq "Auto" -and $installedBackend -eq "unknown" -and $GpuLayers -gt 0) {
     Write-Warning "Runtime backend is unknown; set GPU layers to 0 if startup fails."
@@ -320,6 +350,9 @@ $arguments = @(
   "--alias", "wicked-local",
   "--parallel", "1"
 )
+if (-not [string]::IsNullOrWhiteSpace($TensorSplit)) {
+  $arguments += @("--tensor-split", (($splitValues | ForEach-Object { $_.ToString("0.################", [Globalization.CultureInfo]::InvariantCulture) }) -join ","))
+}
 if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force }
 $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $runtimeRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput $logFile -RedirectStandardError ($logFile + ".err")
 $record = [ordered]@{
@@ -332,6 +365,7 @@ $record = [ordered]@{
   batchSize = $BatchSize
   ubatchSize = $UbatchSize
   backend = $effectiveBackend
+  tensorSplit = $TensorSplit
   devices = $deviceReport.output
   startedAtUtc = [DateTime]::UtcNow.ToString("o")
   executable = $exe
