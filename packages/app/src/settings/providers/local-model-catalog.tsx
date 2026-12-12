@@ -116,7 +116,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   createEffect(() => { persistLocalInferenceProfiles(savedProfiles()) })
   const [llamaServer, setLlamaServer] = createSignal<{ status: "idle" | "starting" | "running" | "stopping" | "stopped" | "error"; output: string }>({ status: "idle", output: "" })
   const [serverRecovery, setServerRecovery] = createSignal<LocalServerRecovery>()
-  const [benchmarkResult, setBenchmarkResult] = createSignal<{ model: string; backend?: string; context?: number; warmupRuns: number; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null; memoryAfterMB?: number | null; peakWorkingSetMB?: number | null; peakMemoryAboveBaselineMB?: number | null; measuredAtUtc: string; note: string; promptSummaries?: { prompt: string; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null }[] }>()
+  const [benchmarkResult, setBenchmarkResult] = createSignal<{ model: string; backend?: string; context?: number; warmupRuns: number; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null; memoryAfterMB?: number | null; peakWorkingSetMB?: number | null; peakMemoryAboveBaselineMB?: number | null; runtime?: { backend?: string | null; fileVersion?: string | null; productVersion?: string | null; executableSha256?: string | null }; deviceSummary?: string; gpuMemory?: { instance: string; dedicatedMB: number; source: string }[]; gpuMemorySource?: string; measuredAtUtc: string; note: string; promptSummaries?: { prompt: string; sampleRuns: number; medianLatencyMs: number; medianGenerationTokensPerSecond?: number | null }[] }>()
   const [performanceSnapshots, setPerformanceSnapshots] = createSignal<LocalInferencePerformanceSnapshot[]>(loadLocalInferencePerformanceSnapshots())
   createEffect(() => { persistLocalInferencePerformanceSnapshots(performanceSnapshots()) })
   const location = () => (props.directory ? { directory: props.directory } : undefined)
@@ -356,6 +356,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
               peakMemoryAboveBaselineMB: report.peakMemoryAboveBaselineMB ?? undefined,
               medianLatencyMs: report.medianLatencyMs,
               sampleRuns: report.sampleRuns,
+              runtimeFingerprint: report.runtime?.executableSha256 ?? report.runtime?.productVersion ?? report.runtime?.fileVersion ?? undefined,
+              hardwareFingerprint: report.deviceSummary ?? undefined,
             }, Date.now(), [
               `backend=${report.backend ?? serverBackend()}`,
               `context=${report.context ?? serverContext()}`,
@@ -363,6 +365,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               `batch=${serverBatchSize()}`,
               `ubatch=${serverUbatchSize()}`,
               `tensor split=${serverTensorSplit().trim() || "auto"}`,
+              `runtime=${report.runtime?.executableSha256?.slice(0, 12) ?? report.runtime?.productVersion ?? report.runtime?.fileVersion ?? "unknown"}`,
             ].join(" · "))
             if (benchmarkSnapshot) setPerformanceSnapshots((current) => upsertLocalInferencePerformanceSnapshot(current, { ...benchmarkSnapshot, source: "benchmark" }))
             displayOutput = [
@@ -373,6 +376,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               report.medianGenerationTokensPerSecond != null ? `Median generation: ${report.medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "Generation throughput: unavailable",
               report.memoryAfterMB != null ? `Process working set after suite: ${report.memoryAfterMB} MB` : "Final process memory: unavailable",
               report.peakWorkingSetMB != null ? `Peak sampled working set: ${report.peakWorkingSetMB} MB${report.peakMemoryAboveBaselineMB != null ? ` (+${report.peakMemoryAboveBaselineMB} MB over baseline)` : ""}` : "Peak process memory: unavailable",
+              `Runtime: ${report.runtime?.productVersion ?? report.runtime?.fileVersion ?? "version unavailable"} · SHA-256 ${report.runtime?.executableSha256?.slice(0, 16) ?? "unavailable"}`,
               report.note,
             ].join("\n")
           }
@@ -1107,7 +1111,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               <span class="text-11-semibold text-v2-text-text-base">Latest repeatable benchmark · {result().model}</span>
               <span class="text-11-regular text-v2-text-text-muted">Median request latency: {result().medianLatencyMs.toFixed(1)} ms · {result().sampleRuns} samples after {result().warmupRuns} warm-up</span>
               <span class="text-11-regular text-v2-text-text-muted">Generation: {result().medianGenerationTokensPerSecond != null ? `${result().medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "not reported"} · RAM after suite: {result().memoryAfterMB != null ? `${result().memoryAfterMB} MB` : "n/a"} · Peak: {result().peakWorkingSetMB != null ? `${result().peakWorkingSetMB} MB` : "n/a"}</span>\n              <span class="text-10-regular text-v2-text-text-muted">{assessLocalBenchmarkMemoryPressure(result().peakWorkingSetMB ?? undefined, hardwareProfile().systemRamGB).message}{assessLocalBenchmarkMemoryPressure(result().peakWorkingSetMB ?? undefined, hardwareProfile().systemRamGB).processRamPercent !== undefined ? ` (${assessLocalBenchmarkMemoryPressure(result().peakWorkingSetMB ?? undefined, hardwareProfile().systemRamGB).processRamPercent}% of installed system RAM)` : ""}</span>
-              <For each={result().promptSummaries ?? []}>{(sample) => <span class="text-10-regular text-v2-text-text-muted">{sample.prompt}: {sample.medianLatencyMs.toFixed(1)} ms median · {sample.medianGenerationTokensPerSecond != null ? `${sample.medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "rate n/a"}</span>}</For>
+              <Show when={result().runtime}><span class="text-10-regular text-v2-text-text-muted">Runtime: {result().runtime?.productVersion ?? result().runtime?.fileVersion ?? "version unavailable"} · SHA-256 {result().runtime?.executableSha256?.slice(0, 16) ?? "unavailable"}</span></Show>\n              <Show when={(result().gpuMemory ?? []).length > 0}><span class="text-10-semibold text-v2-text-text-base">Per-adapter dedicated GPU memory peak</span><For each={result().gpuMemory ?? []}>{(device) => <span class="text-10-regular text-v2-text-text-muted">{device.instance}: {device.dedicatedMB.toFixed(0)} MB</span>}</For><span class="text-10-regular text-v2-text-text-muted">{result().gpuMemorySource}</span></Show>\n              <For each={result().promptSummaries ?? []}>{(sample) => <span class="text-10-regular text-v2-text-text-muted">{sample.prompt}: {sample.medianLatencyMs.toFixed(1)} ms median · {sample.medianGenerationTokensPerSecond != null ? `${sample.medianGenerationTokensPerSecond.toFixed(2)} tokens/s` : "rate n/a"}</span>}</For>
               <p class="text-10-regular text-v2-text-text-muted">{result().note}</p>
             </div>}
           </Show>
@@ -1116,7 +1120,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               <span class="text-11-semibold text-v2-text-text-base">Measured configuration suggestion · {recommendation().model}</span>
               <span class="text-11-regular text-v2-text-text-muted">Best median: {recommendation().best.configuration} · {recommendation().metric === "generation" ? recommendation().best.generationTokensPerSecond!.toFixed(1) : recommendation().best.promptTokensPerSecond!.toFixed(1)} tokens/s across {recommendation().bestRunCount} run(s)</span>\n              <Show when={recommendation().bestMedianLatencyMs !== undefined}><span class="text-11-regular text-v2-text-text-muted">Median request latency: {recommendation().bestMedianLatencyMs!.toFixed(1)} ms</span></Show>\n              <Show when={recommendation().bestPeakWorkingSetMB !== undefined}><span class="text-11-regular text-v2-text-text-muted">Highest sampled process working set across those runs: {recommendation().bestPeakWorkingSetMB!.toFixed(0)} MB{recommendation().bestPeakMemoryAboveBaselineMB !== undefined ? ` (+${recommendation().bestPeakMemoryAboveBaselineMB!.toFixed(0)} MB above baseline)` : ""}</span></Show>
               <span class="text-11-regular text-v2-text-text-muted">{recommendation().improvementPercent.toFixed(1)}% higher than the slowest recorded configuration across {recommendation().comparedConfigurations} settings combinations.</span>
-              <p class="text-10-regular text-v2-text-text-muted">Benchmark configurations are ranked by median throughput across retained repeat runs; highest sampled process RAM is shown alongside speed. Diagnostics-only comparisons are used only when no benchmark exists. Benchmark and diagnostics observations are never mixed. Memory assessment compares process working set with installed system RAM; it is not free-RAM or GPU-VRAM telemetry. No settings are changed automatically.</p>
+              <p class="text-10-regular text-v2-text-text-muted">Benchmark configurations are ranked by median throughput across retained repeat runs; highest sampled process RAM is shown alongside speed. Diagnostics-only comparisons are used only when no benchmark exists. Benchmark and diagnostics observations are never mixed. Memory assessment compares process working set with installed system RAM. GPU memory peaks use Windows per-adapter dedicated-memory counters and reflect system-wide usage, not llama-server-only allocations. No settings are changed automatically.</p>
             </div>}
           </Show>
           <Show when={performanceSnapshots().length > 0}>
