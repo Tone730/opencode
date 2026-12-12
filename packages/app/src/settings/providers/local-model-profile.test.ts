@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { assessLocalModelVariant, estimateLocalKvCacheGB, planLocalInference, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, classifyLocalQuantization, estimateLocalKvCacheGB, planLocalInference, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const windowsAmd = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
 
@@ -160,4 +160,33 @@ test("GGUF architecture metadata estimates KV cache and caps context to the mode
 test("GGUF metadata-free KV estimates retain a conservative fallback", () => {
   expect(estimateLocalKvCacheGB(4096)).toBeGreaterThan(0)
   expect(estimateLocalKvCacheGB(0)).toBe(0)
+})
+
+
+test("model compatibility assessment includes architecture, quantization, KV cache, and backend guidance", () => {
+  const gb = 1024 ** 3
+  const amd = assessLocalModelVariant(4 * gb, windowsAmd, {
+    filename: "Qwen2.5-Coder-7B-Q4_K_M.gguf",
+    metadata: { architecture: "qwen2", contextLength: 32768, blockCount: 28, embeddingLength: 3584, attentionHeadCount: 28, attentionKvHeadCount: 4 },
+    contextTokens: 8192,
+  })
+  expect(amd.recommendedBackend).toBe("Vulkan")
+  expect(amd.architectureSupport).toBe("known")
+  expect(amd.quantization).toBe("Q4_K_M")
+  expect(amd.estimatedKvCacheGB).toBeGreaterThan(0)
+  expect(amd.description).toContain("8,192-token")
+  const nvidia = assessLocalModelVariant(4 * gb, { ...windowsAmd, gpuVendor: "nvidia" }, { filename: "model-IQ4_NL.gguf" })
+  expect(nvidia.recommendedBackend).toBe("CUDA")
+  expect(nvidia.quantization).toBe("IQ4_NL")
+  expect(nvidia.warnings.some((warning) => warning.includes("Vulkan is the fallback"))).toBe(true)
+  const unknown = assessLocalModelVariant(4 * gb, windowsAmd, { metadata: { architecture: "brand_new_arch" } })
+  expect(unknown.architectureSupport).toBe("unverified")
+  expect(unknown.warnings.some((warning) => warning.includes("not in Wicked Code"))).toBe(true)
+})
+
+test("GGUF quantization classifier handles common K-quants, IQ, and missing tags", () => {
+  expect(classifyLocalQuantization("model-Q4_K_M.gguf")).toBe("Q4_K_M")
+  expect(classifyLocalQuantization("model-IQ3_M.gguf")).toBe("IQ3_M")
+  expect(classifyLocalQuantization("model-Q8_0.gguf")).toBe("Q8_0")
+  expect(classifyLocalQuantization("model-f16.gguf")).toBeUndefined()
 })
