@@ -618,6 +618,8 @@ export type LocalInferencePerformanceSnapshot = {
   /** Stable, human-readable inference settings used for this observation. */
   configuration?: string
   capturedAt: number
+  /** Distinguishes repeatable prompt-suite runs from opportunistic server telemetry. */
+  source?: "benchmark" | "diagnostics"
   promptTokensPerSecond?: number
   generationTokensPerSecond?: number
   processWorkingSetMB?: number
@@ -646,9 +648,15 @@ export function recommendLocalInferenceConfiguration(
 ): LocalInferenceConfigurationRecommendation | undefined {
   const model = modelPath.replace(/\\\\/g, "/").split("/").pop()?.trim().toLowerCase()
   if (!model) return undefined
-  const candidates = snapshots.filter((item) =>
+  const modelCandidates = snapshots.filter((item) =>
     item.model.toLowerCase() === model && !!item.configuration?.trim(),
   )
+  // Never compare a repeatable benchmark against an opportunistic diagnostics
+  // scrape. Once benchmark data exists, recommendations use benchmark runs only.
+  const benchmarkCandidates = modelCandidates.filter((item) => item.source === "benchmark")
+  const candidates = benchmarkCandidates.length > 0
+    ? benchmarkCandidates
+    : modelCandidates.filter((item) => item.source !== "benchmark")
   const generation = candidates.filter((item) =>
     typeof item.generationTokensPerSecond === "number" &&
     Number.isFinite(item.generationTokensPerSecond) &&
@@ -734,6 +742,7 @@ export function loadLocalInferencePerformanceSnapshots(): LocalInferencePerforma
       !!item && typeof item === "object" && typeof item.model === "string" &&
       typeof item.capturedAt === "number" && Number.isFinite(item.capturedAt) &&
       (item.configuration === undefined || typeof item.configuration === "string") &&
+      (item.source === undefined || item.source === "benchmark" || item.source === "diagnostics") &&
       (item.promptTokensPerSecond === undefined || (typeof item.promptTokensPerSecond === "number" && Number.isFinite(item.promptTokensPerSecond) && item.promptTokensPerSecond >= 0)) &&
       (item.generationTokensPerSecond === undefined || (typeof item.generationTokensPerSecond === "number" && Number.isFinite(item.generationTokensPerSecond) && item.generationTokensPerSecond >= 0)) &&
       (item.processWorkingSetMB === undefined || (typeof item.processWorkingSetMB === "number" && Number.isFinite(item.processWorkingSetMB) && item.processWorkingSetMB >= 0)) &&
