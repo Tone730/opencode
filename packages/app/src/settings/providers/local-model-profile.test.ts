@@ -283,6 +283,25 @@ test("benchmark history retains five runs per configuration and recommendations 
   })
 })
 
+test("benchmark comparisons do not mix different runtime or GPU fingerprints", async () => {
+  const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
+  const base = [
+    { model: "qwen.gguf", configuration: "backend=Vulkan", source: "benchmark" as const, runtimeFingerprint: "runtime-a", hardwareFingerprint: "gpu-a", capturedAt: 1, generationTokensPerSecond: 20 },
+    { model: "qwen.gguf", configuration: "backend=CUDA", source: "benchmark" as const, runtimeFingerprint: "runtime-a", hardwareFingerprint: "gpu-a", capturedAt: 2, generationTokensPerSecond: 30 },
+  ]
+  expect(recommendLocalInferenceConfiguration(base, "qwen.gguf")).toMatchObject({ comparedConfigurations: 2, best: { generationTokensPerSecond: 30 } })
+  const afterRuntimeUpdate = [
+    ...base,
+    { model: "qwen.gguf", configuration: "backend=Vulkan", source: "benchmark" as const, runtimeFingerprint: "runtime-b", hardwareFingerprint: "gpu-a", capturedAt: 3, generationTokensPerSecond: 40 },
+  ]
+  expect(recommendLocalInferenceConfiguration(afterRuntimeUpdate, "qwen.gguf")).toBeUndefined()
+  const afterHardwareUpdate = [
+    ...base,
+    { model: "qwen.gguf", configuration: "backend=Vulkan", source: "benchmark" as const, runtimeFingerprint: "runtime-a", hardwareFingerprint: "gpu-b", capturedAt: 4, generationTokensPerSecond: 50 },
+  ]
+  expect(recommendLocalInferenceConfiguration(afterHardwareUpdate, "qwen.gguf")).toBeUndefined()
+})
+
 test("repeat samples from one configuration do not block fallback to a comparable prompt metric", async () => {
   const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
   const result = recommendLocalInferenceConfiguration([
