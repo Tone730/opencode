@@ -52,6 +52,29 @@ function Get-StartupFailureSummary {
   if ($tail.Length -gt 5000) { $tail = $tail.Substring($tail.Length - 5000) }
   return ("Recovery suggestions:" + [Environment]::NewLine + "- " + ($hints -join ([Environment]::NewLine + "- ")) + [Environment]::NewLine + "Recent server output:" + [Environment]::NewLine + $tail)
 }
+function Get-RuntimeDevices {
+  if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+    return [ordered]@{ supported = $false; exitCode = $null; output = @(); summary = "Runtime executable is missing." }
+  }
+  try {
+    # llama.cpp exposes --list-devices without loading a model. Keep the
+    # output bounded because diagnostics are also shown in the settings UI.
+    $lines = @(& $exe --list-devices 2>&1 | Select-Object -First 40)
+    $code = $LASTEXITCODE
+    $rendered = @($lines | ForEach-Object { [string]$_ })
+    $summary = if ($rendered.Count) { ($rendered -join " ").Trim() } else { "No device information returned." }
+    if ($summary.Length -gt 4000) { $summary = $summary.Substring(0, 4000) }
+    return [ordered]@{
+      supported = ($code -eq 0)
+      exitCode = $code
+      output = $rendered
+      summary = $summary
+    }
+  } catch {
+    return [ordered]@{ supported = $false; exitCode = $null; output = @(); summary = $_.Exception.Message }
+  }
+}
+
 function Test-ServerHealth {
   param(
     [int]$CheckPort,
@@ -110,12 +133,14 @@ if ($Action -eq "Diagnostics") {
   if ($hints.Count -eq 0 -and -not $healthy) {
     $hints.Add("No known failure signature found. Review the recent stdout and stderr below; retry with a smaller context if startup is slow or memory constrained.")
   }
+  $devices = Get-RuntimeDevices
   $report = [ordered]@{
     status = if ($healthy) { "running" } elseif ($state -and $state.pid -and $process) { "process-unhealthy" } else { "stopped-or-stale" }
     pid = if ($state) { $state.pid } else { $null }
     port = if ($state) { $state.port } else { $null }
     model = if ($state) { $state.model } else { $null }
     backend = if ($state -and $state.backend) { $state.backend } else { $null }
+    devices = $devices
     stdout = @($stdout)
     stderr = @($stderr)
     hints = @($hints)
@@ -130,7 +155,7 @@ if ($Action -eq "Status") {
     $process = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction SilentlyContinue
     $ownsRuntime = $process -and $process.ExecutablePath -and ([IO.Path]::GetFullPath($process.ExecutablePath) -ieq [IO.Path]::GetFullPath($exe))
     if ($ownsRuntime -and (Test-ServerHealth -CheckPort ([int]$state.port) -ExpectedProcessId ([int]$state.pid))) {
-      Write-Output "RUNNING|$($state.model)|$($state.port)|$($state.pid)"
+      Write-Output "RUNNING|$($state.model)|$($state.port)|$($state.pid)|backend=$($state.backend)"
       exit 0
     }
   }
@@ -186,6 +211,12 @@ if ($Backend -eq "Auto" -and $installedBackend -eq "unknown" -and $GpuLayers -gt
   Write-Warning "Runtime backend is unknown. GPU offload will be attempted using the installed binary; set GPU layers to 0 for CPU-only inference."
 }
 Write-Output "RUNTIME_BACKEND|requested=$Backend|installed=$installedBackend|effective=$effectiveBackend|gpuLayers=$GpuLayers"
+$deviceReport = Get-RuntimeDevices
+if ($deviceReport.supported) {
+  Write-Output ("DEVICE_SCAN|supported=true|exitCode=0|output=" + ($deviceReport.summary -replace "[\r\n|]", " "))
+} else {
+  Write-Warning "llama.cpp device enumeration was unavailable or returned an error: $($deviceReport.summary)"
+}
 if ([string]::IsNullOrWhiteSpace($ModelPath)) { throw "Select a downloaded GGUF model first." }
 $expandedModelPath = [Environment]::ExpandEnvironmentVariables($ModelPath)
 $modelFull = [IO.Path]::GetFullPath($expandedModelPath)
@@ -284,6 +315,7 @@ $record = [ordered]@{
   batchSize = $BatchSize
   ubatchSize = $UbatchSize
   backend = $effectiveBackend
+  devices = $deviceReport.output
   startedAtUtc = [DateTime]::UtcNow.ToString("o")
   executable = $exe
 }
