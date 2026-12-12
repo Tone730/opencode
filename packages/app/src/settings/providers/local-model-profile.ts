@@ -620,6 +620,8 @@ export type LocalInferencePerformanceSnapshot = {
   capturedAt: number
   /** Distinguishes repeatable prompt-suite runs from opportunistic server telemetry. */
   source?: "benchmark" | "diagnostics"
+  runtimeFingerprint?: string
+  hardwareFingerprint?: string
   promptTokensPerSecond?: number
   generationTokensPerSecond?: number
   processWorkingSetMB?: number
@@ -682,8 +684,18 @@ export function recommendLocalInferenceConfiguration(
   // Benchmark history is compared only with benchmark history. Diagnostics remain
   // a fallback when no repeatable benchmark has been recorded for this model.
   const benchmarkCandidates = modelCandidates.filter((item) => item.source === "benchmark")
-  const candidates = benchmarkCandidates.length > 0
-    ? benchmarkCandidates
+  const latestBenchmark = benchmarkCandidates.reduce<LocalInferencePerformanceSnapshot | undefined>(
+    (latest, item) => !latest || item.capturedAt > latest.capturedAt ? item : latest,
+    undefined,
+  )
+  const compatibleBenchmarks = latestBenchmark
+    ? benchmarkCandidates.filter((item) =>
+        (latestBenchmark.runtimeFingerprint === undefined || item.runtimeFingerprint === latestBenchmark.runtimeFingerprint) &&
+        (latestBenchmark.hardwareFingerprint === undefined || item.hardwareFingerprint === latestBenchmark.hardwareFingerprint),
+      )
+    : []
+  const candidates = compatibleBenchmarks.length > 0
+    ? compatibleBenchmarks
     : modelCandidates.filter((item) => item.source !== "benchmark")
   const generation = candidates.filter((item) =>
     typeof item.generationTokensPerSecond === "number" &&
