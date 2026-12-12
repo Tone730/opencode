@@ -359,7 +359,14 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   generationTokensPerSecond: report.telemetry?.generationTokensPerSecond ?? undefined,
                   processWorkingSetMB: report.telemetry?.processWorkingSetMB ?? undefined,
                   uptimeSeconds: report.telemetry?.uptimeSeconds ?? undefined,
-                })
+                }, Date.now(), [
+                  `backend=${serverBackend()}`,
+                  `context=${serverContext()}`,
+                  `GPU layers=${serverGpuLayers()}`,
+                  `batch=${serverBatchSize()}`,
+                  `ubatch=${serverUbatchSize()}`,
+                  `tensor split=${serverTensorSplit().trim() || "auto"}`,
+                ].join(" · "))
                 if (performance) setPerformanceSnapshots((current) => upsertLocalInferencePerformanceSnapshot(current, performance))
                 displayOutput = [
                   `Status: ${report.status ?? "unknown"}`,
@@ -1067,11 +1074,11 @@ export function LocalModelCatalog(props: { directory?: string }) {
               <span class="text-11-semibold text-v2-text-text-base">Recent measured performance</span>
               <For each={performanceSnapshots()}>
                 {(snapshot) => <div class="flex flex-wrap items-center justify-between gap-2 text-11-regular text-v2-text-text-muted">
-                  <span class="min-w-0 truncate">{snapshot.model}</span>
+                  <span class="min-w-0 truncate">{snapshot.model}<span class="block text-10-regular">{snapshot.configuration ?? "Legacy / settings not recorded"}</span></span>
                   <span>{snapshot.promptTokensPerSecond !== undefined ? `Prompt ${snapshot.promptTokensPerSecond.toFixed(1)} t/s` : "Prompt n/a"} · {snapshot.generationTokensPerSecond !== undefined ? `Generation ${snapshot.generationTokensPerSecond.toFixed(1)} t/s` : "Generation n/a"}</span>
                 </div>}
               </For>
-              <p class="text-10-regular text-v2-text-text-muted">Latest observed server log/metrics sample per model, saved in this browser. Missing rates are shown as n/a; these are not standardized benchmark scores.</p>
+              <p class="text-10-regular text-v2-text-text-muted">Latest observed server log/metrics sample per model and settings combination, saved in this browser. Up to five configurations per model are retained. Missing rates are shown as n/a; these are not standardized benchmark scores.</p>
             </div>
           </Show>
           <Show when={llamaServer().output}>
