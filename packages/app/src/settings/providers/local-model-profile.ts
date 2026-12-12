@@ -695,14 +695,20 @@ export function recommendLocalInferenceConfiguration(
     Number.isFinite(item.promptTokensPerSecond) &&
     item.promptTokensPerSecond > 0,
   )
-  const metric = generation.length >= 2 ? "generation" : prompt.length >= 2 ? "prompt" : undefined
-  if (!metric) return undefined
-  const measured = metric === "generation" ? generation : prompt
-  const grouped = new Map<string, LocalInferencePerformanceSnapshot[]>()
-  for (const item of measured) {
-    const key = item.configuration!.trim()
-    grouped.set(key, [...(grouped.get(key) ?? []), item])
+  const groupByConfiguration = (items: LocalInferencePerformanceSnapshot[]) => {
+    const grouped = new Map<string, LocalInferencePerformanceSnapshot[]>()
+    for (const item of items) {
+      const key = item.configuration!.trim()
+      grouped.set(key, [...(grouped.get(key) ?? []), item])
+    }
+    return grouped
   }
+  // Repeat samples for one setting do not count as independent configurations.
+  const generationGroups = groupByConfiguration(generation)
+  const promptGroups = groupByConfiguration(prompt)
+  const metric = generationGroups.size >= 2 ? "generation" : promptGroups.size >= 2 ? "prompt" : undefined
+  if (!metric) return undefined
+  const grouped = metric === "generation" ? generationGroups : promptGroups
   const median = (values: number[]) => {
     const sorted = [...values].sort((a, b) => a - b)
     const middle = Math.floor(sorted.length / 2)
