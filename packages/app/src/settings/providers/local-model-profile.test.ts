@@ -219,12 +219,40 @@ test("startup recovery distinguishes backend, invalid model, port, and unknown f
 })
 
 test("performance snapshots retain real throughput only and replace by model", () => {
-  const first = createLocalInferencePerformanceSnapshot("C:\\models\\qwen3.gguf", { generationTokensPerSecond: 31.5, processWorkingSetMB: 2048 }, 100)
-  expect(first).toEqual({ model: "qwen3.gguf", capturedAt: 100, generationTokensPerSecond: 31.5, processWorkingSetMB: 2048 })
+  const first = createLocalInferencePerformanceSnapshot("C:\\models\\qwen3.gguf", { generationTokensPerSecond: 31.5, processWorkingSetMB: 2048 }, 100, "backend=Vulkan · context=4096")
+  expect(first).toEqual({ model: "qwen3.gguf", configuration: "backend=Vulkan · context=4096", capturedAt: 100, generationTokensPerSecond: 31.5, processWorkingSetMB: 2048 })
   expect(createLocalInferencePerformanceSnapshot("qwen.gguf", { processWorkingSetMB: 100 }, 101)).toBeUndefined()
-  const second = createLocalInferencePerformanceSnapshot("C:/models/QWEN3.gguf", { promptTokensPerSecond: 120 }, 200)!
+  const second = createLocalInferencePerformanceSnapshot("C:/models/QWEN3.gguf", { promptTokensPerSecond: 120 }, 200, "backend=CUDA · context=4096")!
   const result = upsertLocalInferencePerformanceSnapshot([first!], second)
-  expect(result).toHaveLength(1)
+  expect(result).toHaveLength(2)
   expect(result[0]).toEqual(second)
-  expect(upsertLocalInferencePerformanceSnapshot(result, { ...second, model: "other.gguf" })).toHaveLength(2)
+  const replaced = upsertLocalInferencePerformanceSnapshot(result, { ...second, capturedAt: 300, promptTokensPerSecond: 125 })
+  expect(replaced).toHaveLength(2)
+  expect(replaced[0]?.promptTokensPerSecond).toBe(125)
+  expect(upsertLocalInferencePerformanceSnapshot(result, { ...second, model: "other.gguf" })).toHaveLength(3)
+})
+
+test("performance history retains only five configurations per model and caps total history", () => {
+  let snapshots = [] as ReturnType<typeof upsertLocalInferencePerformanceSnapshot>
+  for (let index = 0; index < 7; index++) {
+    snapshots = upsertLocalInferencePerformanceSnapshot(snapshots, {
+      model: "same.gguf",
+      configuration: `configuration=${index}`,
+      capturedAt: index,
+      generationTokensPerSecond: 10 + index,
+    })
+  }
+  expect(snapshots).toHaveLength(5)
+  expect(snapshots.map((item) => item.configuration)).toEqual([
+    "configuration=6", "configuration=5", "configuration=4", "configuration=3", "configuration=2",
+  ])
+  for (let index = 0; index < 45; index++) {
+    snapshots = upsertLocalInferencePerformanceSnapshot(snapshots, {
+      model: `model-${index}.gguf`,
+      configuration: "default",
+      capturedAt: index,
+      generationTokensPerSecond: 1,
+    })
+  }
+  expect(snapshots.length).toBeLessThanOrEqual(40)
 })
