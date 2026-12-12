@@ -32,6 +32,7 @@ $apiUri = "https://huggingface.co/api/models/$RepoId?blobs=true"
 $model = Invoke-RestMethod -Uri $apiUri -Headers $headers -Method Get
 $files = @($model.siblings | Where-Object { $_.rfilename -like '*.gguf' -and $_.rfilename -notmatch '(^|[/_-])mmproj([_-]|\.|$)|projector' })
 
+if ($ListOnly) {
 $hfConfig = $null
 try {
   $configUri = "https://huggingface.co/$RepoId/resolve/$([uri]::EscapeDataString($Revision))/config.json"
@@ -47,10 +48,10 @@ $contextLength = 0
 if ($hfConfig) {
   foreach ($key in @("max_position_embeddings", "max_sequence_length", "n_positions", "seq_length")) {
     $candidate = $hfConfig.$key
-    if ($null -ne $candidate -and [long]$candidate -gt 0) { $contextLength = [long]$candidate; break }
+    $parsedContext = 0L
+    if ($null -ne $candidate -and [long]::TryParse([string]$candidate, [ref]$parsedContext) -and $parsedContext -gt 0) { $contextLength = $parsedContext; break }
   }
 }
-if ($ListOnly) {
   $variants = @($files | ForEach-Object {
     $name = [string]$_.rfilename
     $quant = if ($name -match '(?i)(IQ[0-9]+(?:_[A-Z0-9]+)*|Q[0-9]+_[KMS]_[A-Z0-9]+|Q[0-9]+_[0-9]+|Q[0-9]+)(?=$|[._/-])') { $Matches[1].ToUpperInvariant() } else { "Unknown" }
