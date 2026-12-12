@@ -378,7 +378,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               report.peakWorkingSetMB != null ? `Peak sampled working set: ${report.peakWorkingSetMB} MB${report.peakMemoryAboveBaselineMB != null ? ` (+${report.peakMemoryAboveBaselineMB} MB over baseline)` : ""}` : "Peak process memory: unavailable",
               `Runtime: ${report.runtime?.productVersion ?? report.runtime?.fileVersion ?? "version unavailable"} · SHA-256 ${report.runtime?.executableSha256?.slice(0, 16) ?? "unavailable"}`,
               `GPU devices: ${report.deviceSummary || "not enumerated"}`,
-              `GPU driver identity: ${report.hardwareFingerprint || "unavailable"}`,
+              `Hardware identity: ${report.hardwareFingerprint || "unavailable"}`,
               report.note,
             ].join("\n")
           }
