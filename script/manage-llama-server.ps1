@@ -201,7 +201,7 @@ if ($Action -eq "Benchmark") {
   function Invoke-LocalBenchmarkRequest {
     param([string]$Uri, [string]$Body, [int]$ProcessId)
     $client = [System.Net.Http.HttpClient]::new()
-    $client.Timeout = [TimeSpan]::FromSeconds(0)
+    $client.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
     $content = [System.Net.Http.StringContent]::new($Body, [Text.Encoding]::UTF8, "application/json")
     $cancellation = [System.Threading.CancellationTokenSource]::new()
     $cancellation.CancelAfter([TimeSpan]::FromSeconds(180))
