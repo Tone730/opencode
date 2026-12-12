@@ -86,6 +86,7 @@ const description = (directory: string, skills: string) =>
     `- ${path.join(directory, "docs")}: documents you write or manage for the user.`,
     `- ${path.join(directory, "scripts")}: reusable scripts you build for recurring tasks.`,
     `- ${skills}: skills you write for the user's recurring workflows, one per ${path.join(skills, "<name>", "SKILL.md")} in the standard SKILL.md format. They load automatically as available skills across sessions.`,
+    "Use the remember tool for facts the user explicitly asks to retain: list relevant project and personal entries before asking for details they may have taught you, add lasting corrections and preferences, and delete stale entries. Project entries are isolated; personal entries are shared across projects.",
     "Read, write, reorganize and delete anything in it whenever it helps. Keep files small and well named so grep finds them. Don't use it for throwaway scratch work.",
   ].join("\n")
 
