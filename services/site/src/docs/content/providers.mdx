@@ -89,6 +89,40 @@ separate from your limits in other Google apps. These requests follow Google's
 and responses to improve its models, including through human review. Use a Gemini API key if you need Google's paid
 data terms. [Learn more](https://ai.dev/connect) about using your plan in other apps.
 
+## DeepSeek Anthropic API
+
+Wicked Code also supports DeepSeek's Anthropic Messages-compatible endpoint as a first-class provider. This uses the same
+DeepSeek API key as the OpenAI-compatible provider, but sends Anthropic Messages requests (including tool calls and
+streaming) to `https://api.deepseek.com/anthropic`.
+
+Add this provider to `opencode.jsonc`:
+
+```jsonc title="opencode.jsonc"
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "deepseek-anthropic": {
+      "name": "DeepSeek (Anthropic API)",
+      "env": ["DEEPSEEK_API_KEY"],
+      "package": "@opencode/ai/providers/deepseek-anthropic",
+      "models": {
+        "deepseek-flash": {
+          "name": "DeepSeek V4.1 Flash"
+        },
+        "deepseek-v4-pro": {
+          "name": "DeepSeek V4 Pro"
+        }
+      }
+    }
+  }
+}
+```
+
+Then connect the key and select `deepseek-anthropic/deepseek-flash` or
+`deepseek-anthropic/deepseek-v4-pro`. The provider defaults to DeepSeek's Anthropic-compatible base URL; override
+`settings.baseURL` only when using a proxy. Model availability and behavior remain controlled by DeepSeek, and the
+two model IDs above follow its current API documentation.
+
 ## Custom
 
 Add a provider when its API is not already in the catalog. This OpenAI-compatible example defines the credential,
