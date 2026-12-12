@@ -460,7 +460,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
       const escapedRepo = repo.replace(/'/g, "''")
       const escapedFile = filename.replace(/'/g, "''")
       const args = filename ? `-RepoId '${escapedRepo}' -Filename '${escapedFile}'` : `-RepoId '${escapedRepo}'`
-      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/8c0cdda6aa635027cc22fcf519123ba50ac7ace4/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) ${args}`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/5d0f86c928fb91546924fa49d541db7b4bf5e26d/script/install-hf-gguf.ps1').Content; & ([scriptblock]::Create($source)) ${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
