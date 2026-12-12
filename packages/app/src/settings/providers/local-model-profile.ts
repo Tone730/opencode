@@ -791,7 +791,7 @@ export function upsertLocalInferencePerformanceSnapshot(
   next: LocalInferencePerformanceSnapshot,
 ): LocalInferencePerformanceSnapshot[] {
   const sameModel = (item: LocalInferencePerformanceSnapshot) => item.model.toLowerCase() === next.model.toLowerCase()
-  const sameConfiguration = (item: LocalInferencePerformanceSnapshot) => (item.configuration ?? "default") === (next.configuration ?? "default")
+  const sameConfiguration = (item: LocalInferencePerformanceSnapshot) => (item.configuration ?? "default") === (next.configuration ?? "default") && (item.runtimeFingerprint ?? "unknown-runtime") === (next.runtimeFingerprint ?? "unknown-runtime") && (item.hardwareFingerprint ?? "unknown-hardware") === (next.hardwareFingerprint ?? "unknown-hardware")
   const sameSource = (item: LocalInferencePerformanceSnapshot) => (item.source ?? "diagnostics") === (next.source ?? "diagnostics")
   const matching = snapshots.filter((item) => sameModel(item) && sameConfiguration(item) && sameSource(item))
   // Keep five independent benchmark runs per configuration; opportunistic
