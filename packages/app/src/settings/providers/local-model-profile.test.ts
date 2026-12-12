@@ -98,6 +98,15 @@ test("hardware report parser applies detected AMD GPU and system memory", () => 
   expect(report?.gpuAdapters[0]?.name).toBe("AMD Radeon")
 })
 
+test("hardware report parser preserves individual GPU VRAM without pooling adapters", () => {
+  const report = parseLocalHardwareReport('HARDWARE_JSON:{"platform":"windows","gpuVendor":"nvidia","vramGB":8,"vramSource":"nvidia-smi (primary adapter)","freeVramGB":5.5,"freeVramSource":"nvidia-smi (primary adapter)","gpuDeviceCount":2,"gpuDevices":[{"index":0,"name":"RTX A","totalVramGB":8,"freeVramGB":5.5,"driverVersion":"560.1","memorySource":"nvidia-smi"},{"index":1,"name":"RTX B","totalVramGB":12,"freeVramGB":9,"driverVersion":"560.1","memorySource":"nvidia-smi"}],"systemRamGB":32,"availableRamGB":20}')
+  expect(report?.gpuDeviceCount).toBe(2)
+  expect(report?.gpuDevices).toHaveLength(2)
+  expect(report?.gpuDevices[0]).toMatchObject({ index: 0, name: "RTX A", totalVramGB: 8, freeVramGB: 5.5 })
+  expect(report?.gpuDevices[1]).toMatchObject({ index: 1, name: "RTX B", totalVramGB: 12, freeVramGB: 9 })
+  expect(report?.profile.vramGB).toBe(8)
+})
+
 test("hardware report parser preserves fallback VRAM when Windows cannot report it", () => {
   const report = parseLocalHardwareReport('HARDWARE_JSON:{"platform":"windows","gpuVendor":"nvidia","vramGB":null,"vramSource":"unavailable","systemRamGB":32}', windowsAmd)
   expect(report?.profile).toEqual({ platform: "windows", gpuVendor: "nvidia", vramGB: 12, systemRamGB: 32 })
