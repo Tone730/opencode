@@ -320,6 +320,15 @@ test("benchmark comparisons do not mix different runtime or GPU fingerprints", a
   expect(recommendLocalInferenceConfiguration(afterHardwareUpdate, "qwen.gguf")).toBeUndefined()
 })
 
+test("benchmark comparisons do not mix identified and unidentified runtime fingerprints", async () => {
+  const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
+  const observations = [
+    { model: "qwen.gguf", configuration: "backend=Vulkan", source: "benchmark" as const, capturedAt: 1, generationTokensPerSecond: 20 },
+    { model: "qwen.gguf", configuration: "backend=CUDA", source: "benchmark" as const, capturedAt: 2, generationTokensPerSecond: 30, runtimeFingerprint: "runtime-a", hardwareFingerprint: "gpu-a" },
+  ]
+  expect(recommendLocalInferenceConfiguration(observations, "qwen.gguf")).toBeUndefined()
+})
+
 test("repeat samples from one configuration do not block fallback to a comparable prompt metric", async () => {
   const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
   const result = recommendLocalInferenceConfiguration([
