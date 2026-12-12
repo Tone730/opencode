@@ -68,6 +68,16 @@ function Get-RuntimeDevices {
     # Only advertise a GPU backend when llama.cpp reports a matching device.
     $hasCudaDevice = $summary -match "(?i)\bCUDA[0-9]*\s*:"
     $hasVulkanDevice = $summary -match "(?i)\bVulkan[0-9]*\s*:"
+    $enumeratedDevices = @()
+    foreach ($line in $rendered) {
+      if ([string]$line -match "^\s*(CUDA|Vulkan)([0-9]+)\s*:\s*(.+?)\s*$") {
+        $enumeratedDevices += [ordered]@{
+          backend = $Matches[1]
+          index = [int]$Matches[2]
+          name = $Matches[3].Trim()
+        }
+      }
+    }
     return [ordered]@{
       supported = ($code -eq 0)
       exitCode = $code
