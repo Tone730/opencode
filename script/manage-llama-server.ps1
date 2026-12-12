@@ -200,7 +200,7 @@ try {
 }
 
 # Inspect only bounded GGUF metadata; tensor payloads are never read.
-$inspector = Join-Path $PSScriptRoot "inspect-gguf.ps1"
+$inspector = Join-Path $env:LOCALAPPDATA "WickedCode\\scripts\\inspect-gguf.ps1"
 if (Test-Path -LiteralPath $inspector -PathType Leaf) {
   $inspectionOutput = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $inspector -ModelPath $modelFull 2>&1)
   if ($LASTEXITCODE -ne 0) {
