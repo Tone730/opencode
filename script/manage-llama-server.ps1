@@ -8,7 +8,9 @@ param(
   [int]$GpuLayers = 99,
   [int]$Threads = 4,
   [int]$BatchSize = 256,
-  [int]$UbatchSize = 128
+  [int]$UbatchSize = 128,
+  [ValidateSet("Auto", "CUDA", "Vulkan", "CPU")]
+  [string]$Backend = "Auto"
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,6 +20,7 @@ $stateRoot = Join-Path $env:LOCALAPPDATA "WickedCode\server"
 $stateFile = Join-Path $stateRoot "llama-server.json"
 $logFile = Join-Path $stateRoot "llama-server.log"
 $exe = Join-Path $runtimeRoot "llama-server.exe"
+$runtimeManifest = Join-Path $runtimeRoot "wicked-runtime.json"
 
 function Get-ServerState {
   if (-not (Test-Path -LiteralPath $stateFile)) { return $null }
@@ -112,6 +115,7 @@ if ($Action -eq "Diagnostics") {
     pid = if ($state) { $state.pid } else { $null }
     port = if ($state) { $state.port } else { $null }
     model = if ($state) { $state.model } else { $null }
+    backend = if ($state -and $state.backend) { $state.backend } else { $null }
     stdout = @($stdout)
     stderr = @($stderr)
     hints = @($hints)
@@ -158,6 +162,30 @@ if ($Action -eq "Stop") {
 }
 
 if (-not (Test-Path -LiteralPath $exe)) { throw "llama-server.exe is missing. Install the standalone runtime first." }
+
+# Read the installer manifest so a requested backend cannot silently mismatch
+# the actual binary package. CPU mode is always available as a safe fallback.
+$installedBackend = "unknown"
+if (Test-Path -LiteralPath $runtimeManifest -PathType Leaf) {
+  try {
+    $runtimeInfo = Get-Content -LiteralPath $runtimeManifest -Raw | ConvertFrom-Json
+    if ($runtimeInfo.backend) { $installedBackend = [string]$runtimeInfo.backend }
+  } catch {
+    Write-Warning "Runtime manifest is unreadable; backend compatibility cannot be confirmed."
+  }
+}
+$effectiveBackend = if ($Backend -eq "Auto") { $installedBackend } else { $Backend.ToLowerInvariant() }
+if ($Backend -eq "CUDA" -and $installedBackend -notmatch "^cuda-") {
+  throw "CUDA was requested, but the installed runtime backend is '$installedBackend'. Reinstall using the NVIDIA CUDA runtime or choose Auto/Vulkan/CPU."
+}
+if ($Backend -eq "Vulkan" -and $installedBackend -ne "vulkan") {
+  throw "Vulkan was requested, but the installed runtime backend is '$installedBackend'. Reinstall the Vulkan runtime or choose Auto/CPU."
+}
+if ($Backend -eq "CPU") { $GpuLayers = 0 }
+if ($Backend -eq "Auto" -and $installedBackend -eq "unknown" -and $GpuLayers -gt 0) {
+  Write-Warning "Runtime backend is unknown. GPU offload will be attempted using the installed binary; set GPU layers to 0 for CPU-only inference."
+}
+Write-Output "RUNTIME_BACKEND|requested=$Backend|installed=$installedBackend|effective=$effectiveBackend|gpuLayers=$GpuLayers"
 if ([string]::IsNullOrWhiteSpace($ModelPath)) { throw "Select a downloaded GGUF model first." }
 $expandedModelPath = [Environment]::ExpandEnvironmentVariables($ModelPath)
 $modelFull = [IO.Path]::GetFullPath($expandedModelPath)
@@ -255,6 +283,7 @@ $record = [ordered]@{
   threads = $Threads
   batchSize = $BatchSize
   ubatchSize = $UbatchSize
+  backend = $effectiveBackend
   startedAtUtc = [DateTime]::UtcNow.ToString("o")
   executable = $exe
 }
@@ -278,5 +307,5 @@ if (-not $healthy) {
   Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
   throw ("llama-server did not become healthy within 60 seconds. " + (Get-StartupFailureSummary))
 }
-Write-Output "RUNNING|$modelFull|$Port|$($process.Id)"
+Write-Output "RUNNING|$modelFull|$Port|$($process.Id)|backend=$effectiveBackend"
 Write-Output "OpenAI-compatible endpoint: http://127.0.0.1:$Port/v1"
