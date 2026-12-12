@@ -288,7 +288,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     try {
       const model = serverModelPath().trim().replace(/'/g, "''")
       const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers} -Threads ${threads} -BatchSize ${batchSize} -UbatchSize ${ubatchSize}` : ` -Port ${port}`
-      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/e64132dbdf70de22194903a2c76f731d275471d1/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/dfbe5eac5ef9cfa8ddc1467321f37dead27531dc/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
