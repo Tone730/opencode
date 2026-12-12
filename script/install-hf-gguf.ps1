@@ -35,7 +35,7 @@ $files = @($model.siblings | Where-Object { $_.rfilename -like '*.gguf' -and $_.
 if ($ListOnly) {
   $variants = @($files | ForEach-Object {
     $name = [string]$_.rfilename
-    $quant = if ($name -match '(?i)(Q[0-9]+_[KMS]_[A-Z0-9]+|IQ[0-9]+_[A-Z0-9_]+|Q[0-9]+_[0-9]+|Q[0-9]+)') { $Matches[1].ToUpperInvariant() } else { "Unknown" }
+    $quant = if ($name -match '(?i)(IQ[0-9]+_[A-Z0-9_]+|Q[0-9]+_[KMS]_[A-Z0-9]+|Q[0-9]+_[0-9]+|Q[0-9]+)(?=$|[._/-])') { $Matches[1].ToUpperInvariant() } else { "Unknown" }
     $size = if ($_.lfs -and $_.lfs.size) { [long]$_.lfs.size } elseif ($_.size) { [long]$_.size } else { 0 }
     [pscustomobject]@{
       filename = $name
