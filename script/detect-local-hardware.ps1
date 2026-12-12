@@ -20,15 +20,25 @@ elseif ($adapters.name -match "AMD|Radeon") { $vendor = "amd" }
 elseif ($adapters.Count -gt 0) { $vendor = "intel" }
 
 $systemRamGB = [math]::Round(([double]$computer.TotalPhysicalMemory / 1GB), 1)
+$operatingSystem = Get-CimInstance Win32_OperatingSystem
+$availableRamGB = [math]::Round(([double]$operatingSystem.FreePhysicalMemory * 1KB / 1GB), 2)
 $vramGB = $null
+$freeVramGB = $null
+$freeVramSource = "unavailable"
 $vramSource = "unavailable"
 $nvidiaSmi = Get-Command "nvidia-smi.exe" -ErrorAction SilentlyContinue
 if ($vendor -eq "nvidia" -and $nvidiaSmi) {
-  $memoryText = & $nvidiaSmi.Source --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1
+  $memoryText = & $nvidiaSmi.Source --query-gpu=memory.total,memory.free --format=csv,noheader,nounits 2>$null | Select-Object -First 1
+  $memoryValues = ([string]$memoryText).Split(",") | ForEach-Object { $_.Trim() }
   $memoryMB = 0
-  if ([double]::TryParse(([string]$memoryText).Trim(), [ref]$memoryMB) -and $memoryMB -gt 0) {
+  $freeMemoryMB = 0
+  if ($memoryValues.Count -ge 2 -and [double]::TryParse($memoryValues[0], [ref]$memoryMB) -and $memoryMB -gt 0) {
     $vramGB = [math]::Round(($memoryMB / 1024), 1)
     $vramSource = "nvidia-smi"
+    if ([double]::TryParse($memoryValues[1], [ref]$freeMemoryMB) -and $freeMemoryMB -ge 0) {
+      $freeVramGB = [math]::Round(($freeMemoryMB / 1024), 2)
+      $freeVramSource = "nvidia-smi"
+    }
   }
 }
 if ($null -eq $vramGB) {
@@ -47,7 +57,10 @@ $result = [ordered]@{
   gpuAdapters = $adapters
   vramGB = $vramGB
   vramSource = $vramSource
+  freeVramGB = $freeVramGB
+  freeVramSource = $freeVramSource
   systemRamGB = $systemRamGB
+  availableRamGB = $availableRamGB
   computerName = [string]$computer.Model
   detectedAt = (Get-Date).ToUniversalTime().ToString("o")
 }
