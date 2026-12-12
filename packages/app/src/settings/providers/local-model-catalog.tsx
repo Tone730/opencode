@@ -106,6 +106,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [serverContext, setServerContext] = createSignal("4096")
   const [serverGpuLayers, setServerGpuLayers] = createSignal("99")
   const [serverBackend, setServerBackend] = createSignal<"Auto" | "CUDA" | "Vulkan" | "CPU">("Auto")
+  const [serverTensorSplit, setServerTensorSplit] = createSignal("")
   const [serverThreads, setServerThreads] = createSignal("4")
   const [serverBatchSize, setServerBatchSize] = createSignal("256")
   const [serverUbatchSize, setServerUbatchSize] = createSignal("128")
@@ -291,6 +292,11 @@ export function LocalModelCatalog(props: { directory?: string }) {
     const threads = Number(serverThreads())
     const batchSize = Number(serverBatchSize())
     const ubatchSize = Number(serverUbatchSize())
+    const tensorSplit = serverTensorSplit().trim()
+    if (action === "Start" && tensorSplit && !/^\\d+(?:\\.\\d+)?(?:\\s*,\\s*\\d+(?:\\.\\d+)?)+$/.test(tensorSplit)) {
+      showToast({ title: "Invalid tensor split", description: "Use positive comma-separated ratios, such as 1,1 or 2,1. Leave blank for automatic placement." })
+      return
+    }
     if (action !== "Diagnostics" && (!Number.isInteger(port) || port < 1024 || port > 65535 || !Number.isInteger(context) || context < 512 || context > 131072 || !Number.isInteger(gpuLayers) || gpuLayers < 0 || gpuLayers > 999 || !Number.isInteger(threads) || threads < 1 || threads > 256 || !Number.isInteger(batchSize) || batchSize < 1 || batchSize > 2048 || !Number.isInteger(ubatchSize) || ubatchSize < 1 || ubatchSize > batchSize)) {
       showToast({ title: "Invalid server settings", description: "Check port, context, GPU layers, CPU threads, batch size, and micro-batch size." })
       return
@@ -298,8 +304,8 @@ export function LocalModelCatalog(props: { directory?: string }) {
     setLlamaServer({ status: action === "Start" ? "starting" : action === "Stop" ? "stopping" : "idle", output: action === "Start" ? "Starting local inference server…" : action === "Stop" ? "Stopping local inference server…" : action === "Diagnostics" ? "Collecting server logs and recovery hints…" : "Checking server…" })
     try {
       const model = serverModelPath().trim().replace(/'/g, "''")
-      const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers} -Backend ${serverBackend()} -Threads ${threads} -BatchSize ${batchSize} -UbatchSize ${ubatchSize}` : ` -Port ${port}`
-      const command = `if ('${action}' -eq 'Start') { $scriptRoot = Join-Path $env:LOCALAPPDATA 'WickedCode\\scripts'; New-Item -ItemType Directory -Force -Path $scriptRoot | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/83ba27f0e9db83356b2498d142206e5f6c3027ed/script/inspect-gguf.ps1' -OutFile (Join-Path $scriptRoot 'inspect-gguf.ps1') }; $source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/56067a21eee61054489cedca86c32ca7123047e1/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
+      const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers} -Backend ${serverBackend()}${tensorSplit ? ` -TensorSplit '${tensorSplit}'` : ""} -Threads ${threads} -BatchSize ${batchSize} -UbatchSize ${ubatchSize}` : ` -Port ${port}`
+      const command = `if ('${action}' -eq 'Start') { $scriptRoot = Join-Path $env:LOCALAPPDATA 'WickedCode\\scripts'; New-Item -ItemType Directory -Force -Path $scriptRoot | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/83ba27f0e9db83356b2498d142206e5f6c3027ed/script/inspect-gguf.ps1' -OutFile (Join-Path $scriptRoot 'inspect-gguf.ps1') }; $source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/ef01fce5cb2fa59622b47201930c50fb5cc5282c/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
@@ -995,6 +1001,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Context<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverContext()} onInput={(event) => setServerContext(event.currentTarget.value)} /></label>
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">GPU backend<select class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverBackend()} onChange={(event) => setServerBackend(event.currentTarget.value as "Auto" | "CUDA" | "Vulkan" | "CPU")}><option value="Auto">Automatic (installed runtime)</option><option value="CUDA">NVIDIA CUDA</option><option value="Vulkan">AMD / NVIDIA Vulkan</option><option value="CPU">CPU only</option></select></label>
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">GPU layers<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverGpuLayers()} onInput={(event) => setServerGpuLayers(event.currentTarget.value)} /></label>
+            <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Multi-GPU tensor split (optional)<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" placeholder="Blank = automatic · e.g. 1,1 or 2,1" value={serverTensorSplit()} onInput={(event) => setServerTensorSplit(event.currentTarget.value)} /><span class="text-10-regular text-v2-text-text-muted">Supply one positive ratio per GPU device in llama.cpp's listed order. Device memory is not pooled; incorrect ratios can cause allocation failures.</span></label>
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">CPU threads<input type="number" min="1" max="256" class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverThreads()} onInput={(event) => setServerThreads(event.currentTarget.value)} /></label>
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Batch size<input type="number" min="1" max="2048" class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverBatchSize()} onInput={(event) => setServerBatchSize(event.currentTarget.value)} /></label>
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Micro-batch<input type="number" min="1" max="2048" class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverUbatchSize()} onInput={(event) => setServerUbatchSize(event.currentTarget.value)} /></label>
