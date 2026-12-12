@@ -881,7 +881,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
           <Show when={ggufInventory().status === "ready" && ggufInventory().output.includes(".gguf")}>
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Choose downloaded model
               <select class="w-full rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base" value={serverModelPath()} onChange={(event) => setServerModelPath(event.currentTarget.value)}>
-                <For each={ggufInventory().output.split(/\r?\n/).map((line) => line.split("|")[0]?.trim()).filter((path): path is string => !!path && path.toLowerCase().endsWith(".gguf"))}>{(path) => <option value={path}>{path}</option>}</For>
+                <For each={ggufInventory().output.split(/\r?\n/).filter((line) => !line.includes("|INVALID_HEADER|")).map((line) => line.split("|")[0]?.trim()).filter((path): path is string => !!path && path.toLowerCase().endsWith(".gguf"))}>{(path) => <option value={path}>{path}</option>}</For>
               </select>
             </label>
           </Show>
