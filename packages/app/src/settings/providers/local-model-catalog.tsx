@@ -100,6 +100,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [serverPort, setServerPort] = createSignal("12345")
   const [serverContext, setServerContext] = createSignal("4096")
   const [serverGpuLayers, setServerGpuLayers] = createSignal("99")
+  const [serverThreads, setServerThreads] = createSignal("4")
+  const [serverBatchSize, setServerBatchSize] = createSignal("256")
+  const [serverUbatchSize, setServerUbatchSize] = createSignal("128")
   const [savedProfiles, setSavedProfiles] = createSignal(loadLocalInferenceProfiles())
   const [profileName, setProfileName] = createSignal("")
   const [selectedProfile, setSelectedProfile] = createSignal("")
@@ -128,6 +131,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
     }
     setServerContext(String(plan.contextTokens))
     setServerGpuLayers(String(plan.gpuLayers))
+    setServerThreads(String(plan.threads))
+    setServerBatchSize(String(plan.batchSize))
+    setServerUbatchSize(String(plan.ubatchSize))
     showToast({ variant: "success", title: "Inference settings optimized", description: `${plan.contextTokens.toLocaleString()} context · ${plan.gpuLayers} GPU layers · ${plan.threads} CPU threads` })
   }
 
@@ -261,15 +267,18 @@ export function LocalModelCatalog(props: { directory?: string }) {
     const port = Number(serverPort())
     const context = Number(serverContext())
     const gpuLayers = Number(serverGpuLayers())
-    if (!Number.isInteger(port) || port < 1024 || port > 65535 || !Number.isInteger(context) || context < 512 || context > 131072 || !Number.isInteger(gpuLayers) || gpuLayers < 0 || gpuLayers > 999) {
-      showToast({ title: "Invalid server settings", description: "Check the port, context length, and GPU layer values." })
+    const threads = Number(serverThreads())
+    const batchSize = Number(serverBatchSize())
+    const ubatchSize = Number(serverUbatchSize())
+    if (!Number.isInteger(port) || port < 1024 || port > 65535 || !Number.isInteger(context) || context < 512 || context > 131072 || !Number.isInteger(gpuLayers) || gpuLayers < 0 || gpuLayers > 999 || !Number.isInteger(threads) || threads < 1 || threads > 256 || !Number.isInteger(batchSize) || batchSize < 1 || batchSize > 2048 || !Number.isInteger(ubatchSize) || ubatchSize < 1 || ubatchSize > batchSize) {
+      showToast({ title: "Invalid server settings", description: "Check port, context, GPU layers, CPU threads, batch size, and micro-batch size." })
       return
     }
     setLlamaServer({ status: action === "Start" ? "starting" : action === "Stop" ? "stopping" : "idle", output: action === "Start" ? "Starting local inference server…" : action === "Stop" ? "Stopping local inference server…" : "Checking server…" })
     try {
       const model = serverModelPath().trim().replace(/'/g, "''")
-      const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers}` : ` -Port ${port}`
-      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/29e5ca790d780fca47d8c95422251b35c9372c3b/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
+      const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers} -Threads ${threads} -BatchSize ${batchSize} -UbatchSize ${ubatchSize}` : ` -Port ${port}`
+      const command = `$source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/f52f54391caa15d71c15fa08cb3a8055cc1b4633/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
@@ -773,10 +782,13 @@ export function LocalModelCatalog(props: { directory?: string }) {
             </div>
             <p class="text-11-regular text-v2-text-text-muted">Auto-tune estimates model size from common GGUF filenames. GPU layer targets are starting points only; actual offload depends on architecture, quantization, driver, and free memory.</p>
           </div>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Port<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverPort()} onInput={(event) => setServerPort(event.currentTarget.value)} /></label>
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Context<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverContext()} onInput={(event) => setServerContext(event.currentTarget.value)} /></label>
             <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">GPU layers<input class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverGpuLayers()} onInput={(event) => setServerGpuLayers(event.currentTarget.value)} /></label>
+            <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">CPU threads<input type="number" min="1" max="256" class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverThreads()} onInput={(event) => setServerThreads(event.currentTarget.value)} /></label>
+            <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Batch size<input type="number" min="1" max="2048" class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverBatchSize()} onInput={(event) => setServerBatchSize(event.currentTarget.value)} /></label>
+            <label class="flex flex-col gap-1 text-11-regular text-v2-text-text-muted">Micro-batch<input type="number" min="1" max="2048" class="w-full rounded-md border border-border-base bg-background-base px-2 py-2 text-13-regular text-v2-text-text-base" value={serverUbatchSize()} onInput={(event) => setServerUbatchSize(event.currentTarget.value)} /></label>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <Button size="normal" variant="primary" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Start")}><Icon name="play" />Start server</Button>
