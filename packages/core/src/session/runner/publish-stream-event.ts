@@ -17,6 +17,7 @@ import { Money } from "@opencode/schema/money"
 import { contentFilterError } from "../to-session-error.js"
 import type { Tool } from "../../tool.js"
 import { LiveText } from "./live-text.js"
+import { SessionRepetition } from "./repetition.js"
 import { LiveToolMetadata } from "./live-tool-metadata.js"
 import { stringify } from "../../tool/runtime.js"
 
@@ -261,11 +262,13 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
       name,
       (_id, value, ordinal, native) =>
         Effect.gen(function* () {
+          const output = name === "text" ? SessionRepetition.trimRepeatedOutput(value) : value
+          if (name === "text" && output !== value) LiveText.set(assistantMessageID, output)
           yield* bus.publish(events.Ended, {
             sessionID: input.sessionID,
             assistantMessageID: yield* currentAssistantMessageID(),
             ordinal,
-            text: value,
+            text: output,
             native,
           })
         }),
