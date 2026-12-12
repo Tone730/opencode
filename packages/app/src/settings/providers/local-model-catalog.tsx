@@ -4,7 +4,7 @@ import { Icon } from "@opencode/ui/icon"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
-import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerRecovery, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, planLocalInference, parseLocalHardwareReport, loadLocalInferenceProfiles, localInferenceDefaults, localInferencePresets, persistLocalInferenceProfiles, recommendLocalModels, recommendLocalServerRecovery, recommendLocalServerSettings, removeLocalInferenceProfile, resolveLocalInferencePreset, upsertLocalInferenceProfile, type LocalServerRecovery } from "./local-model-profile"
 
 const groups = [
   {
@@ -115,6 +115,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
   const [selectedProfile, setSelectedProfile] = createSignal("")
   createEffect(() => { persistLocalInferenceProfiles(savedProfiles()) })
   const [llamaServer, setLlamaServer] = createSignal<{ status: "idle" | "starting" | "running" | "stopping" | "stopped" | "error"; output: string }>({ status: "idle", output: "" })
+  const [serverRecovery, setServerRecovery] = createSignal<LocalServerRecovery>()
   const location = () => (props.directory ? { directory: props.directory } : undefined)
   const standaloneProfile = () => hardwareProfile()
   const standaloneDefaults = localInferenceDefaults(standaloneProfile())
@@ -148,6 +149,18 @@ export function LocalModelCatalog(props: { directory?: string }) {
     setServerBatchSize(String(plan.batchSize))
     setServerUbatchSize(String(plan.ubatchSize))
     showToast({ variant: "success", title: "Inference settings optimized", description: `${plan.contextTokens.toLocaleString()} context · ${plan.gpuLayers} GPU layers · ${plan.threads} CPU threads` })
+  }
+
+  const applyServerRecovery = () => {
+    const recovery = serverRecovery()
+    if (!recovery || Object.keys(recovery.retry).length === 0) return
+    if (recovery.retry.contextTokens !== undefined) setServerContext(String(recovery.retry.contextTokens))
+    if (recovery.retry.gpuLayers !== undefined) setServerGpuLayers(String(recovery.retry.gpuLayers))
+    if (recovery.retry.batchSize !== undefined) setServerBatchSize(String(recovery.retry.batchSize))
+    if (recovery.retry.ubatchSize !== undefined) setServerUbatchSize(String(recovery.retry.ubatchSize))
+    if (recovery.retry.backend !== undefined) setServerBackend(recovery.retry.backend)
+    if (recovery.retry.backend === "CPU") setServerTensorSplit("")
+    showToast({ variant: "success", title: "Recovery settings applied", description: "Review the updated settings, then start the server when ready. No restart was triggered." })
   }
 
   const selectedVariantAssessment = () => {
@@ -301,6 +314,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
       showToast({ title: "Invalid server settings", description: "Check port, context, GPU layers, CPU threads, batch size, and micro-batch size." })
       return
     }
+    if (action === "Start") setServerRecovery(undefined)
     setLlamaServer({ status: action === "Start" ? "starting" : action === "Stop" ? "stopping" : "idle", output: action === "Start" ? "Starting local inference server…" : action === "Stop" ? "Stopping local inference server…" : action === "Diagnostics" ? "Collecting server logs and recovery hints…" : "Checking server…" })
     try {
       const model = serverModelPath().trim().replace(/'/g, "''")
@@ -337,6 +351,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   [...(report.stdout ?? []), ...(report.stderr ?? []), ...(report.hints ?? [])].join("\n"),
                   { contextTokens: context, gpuLayers, batchSize, ubatchSize, backend: serverBackend() },
                 )
+                setServerRecovery(recovery)
                 displayOutput = [
                   `Status: ${report.status ?? "unknown"}`,
                   report.pid ? `PID: ${report.pid}` : "",
@@ -1026,6 +1041,9 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <Button size="normal" variant="secondary" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Stop")}><Icon name="square" />Stop server</Button>
             <Button size="normal" variant="ghost-muted" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Status")}><Icon name="refresh-cw" />Check status</Button>
             <Button size="normal" variant="ghost-muted" disabled={llamaServer().status === "starting" || llamaServer().status === "stopping"} onClick={() => void manageLlamaServer("Diagnostics")}><Icon name="activity" />Diagnostics</Button>
+            <Show when={serverRecovery() && Object.keys(serverRecovery()!.retry).length > 0}>
+              <Button size="normal" variant="secondary" onClick={applyServerRecovery}><Icon name="wrench" />Apply recovery settings</Button>
+            </Show>
             <Button size="normal" variant="secondary" disabled={llamaServer().status !== "running"} onClick={() => void registerLocalProvider()}><Icon name="plug" />Register provider</Button>
           </div>
           <Show when={llamaServer().output}>
