@@ -5,7 +5,10 @@ param(
   [string]$ModelPath,
   [int]$Port = 12345,
   [int]$Context = 4096,
-  [int]$GpuLayers = 99
+  [int]$GpuLayers = 99,
+  [int]$Threads = 4,
+  [int]$BatchSize = 256,
+  [int]$UbatchSize = 128
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,6 +45,9 @@ function Test-ServerHealth {
 if ($Port -lt 1024 -or $Port -gt 65535) { throw "Port must be between 1024 and 65535." }
 if ($Context -lt 512 -or $Context -gt 131072) { throw "Context must be between 512 and 131072 tokens." }
 if ($GpuLayers -lt 0 -or $GpuLayers -gt 999) { throw "GPU layers must be between 0 and 999." }
+if ($Threads -lt 1 -or $Threads -gt 256) { throw "CPU threads must be between 1 and 256." }
+if ($BatchSize -lt 1 -or $BatchSize -gt 2048) { throw "Batch size must be between 1 and 2048." }
+if ($UbatchSize -lt 1 -or $UbatchSize -gt $BatchSize) { throw "Micro-batch size must be between 1 and the batch size." }
 
 New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
 $state = Get-ServerState
@@ -107,6 +113,9 @@ $arguments = @(
   "--port", "$Port",
   "--ctx-size", "$Context",
   "--n-gpu-layers", "$GpuLayers",
+  "--threads", "$Threads",
+  "--batch-size", "$BatchSize",
+  "--ubatch-size", "$UbatchSize",
   "--alias", "wicked-local",
   "--parallel", "1"
 )
@@ -118,6 +127,9 @@ $record = [ordered]@{
   model = $modelFull
   context = $Context
   gpuLayers = $GpuLayers
+  threads = $Threads
+  batchSize = $BatchSize
+  ubatchSize = $UbatchSize
   startedAtUtc = [DateTime]::UtcNow.ToString("o")
   executable = $exe
 }
