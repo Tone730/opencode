@@ -361,7 +361,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               `ubatch=${serverUbatchSize()}`,
               `tensor split=${serverTensorSplit().trim() || "auto"}`,
             ].join(" · "))
-            if (benchmarkSnapshot) setPerformanceSnapshots((current) => upsertLocalInferencePerformanceSnapshot(current, benchmarkSnapshot))
+            if (benchmarkSnapshot) setPerformanceSnapshots((current) => upsertLocalInferencePerformanceSnapshot(current, { ...benchmarkSnapshot, source: "benchmark" }))
             displayOutput = [
               `Model: ${report.model}`,
               `Backend: ${report.backend ?? "unknown"} · Context: ${report.context ?? "unknown"}`,
@@ -396,7 +396,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   `ubatch=${serverUbatchSize()}`,
                   `tensor split=${serverTensorSplit().trim() || "auto"}`,
                 ].join(" · "))
-                if (performance) setPerformanceSnapshots((current) => upsertLocalInferencePerformanceSnapshot(current, performance))
+                if (performance) setPerformanceSnapshots((current) => upsertLocalInferencePerformanceSnapshot(current, { ...performance, source: "diagnostics" }))
                 displayOutput = [
                   `Status: ${report.status ?? "unknown"}`,
                   report.pid ? `PID: ${report.pid}` : "",
@@ -1113,7 +1113,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
               <span class="text-11-semibold text-v2-text-text-base">Measured configuration suggestion · {recommendation().model}</span>
               <span class="text-11-regular text-v2-text-text-muted">Best observed: {recommendation().best.configuration} · {recommendation().metric === "generation" ? recommendation().best.generationTokensPerSecond!.toFixed(1) : recommendation().best.promptTokensPerSecond!.toFixed(1)} tokens/s</span>
               <span class="text-11-regular text-v2-text-text-muted">{recommendation().improvementPercent.toFixed(1)}% higher than the slowest recorded configuration across {recommendation().comparedConfigurations} settings combinations.</span>
-              <p class="text-10-regular text-v2-text-text-muted">Directional comparison from the latest saved samples, not a controlled benchmark. Check memory stability and repeat runs before changing settings. No settings are changed automatically.</p>
+              <p class="text-10-regular text-v2-text-text-muted">Directional comparison using repeatable benchmark runs when available; diagnostics-only comparisons use opportunistic telemetry. Benchmark and diagnostics observations are never mixed. Repeat runs and check memory stability before changing settings. No settings are changed automatically.</p>
             </div>}
           </Show>
           <Show when={performanceSnapshots().length > 0}>
