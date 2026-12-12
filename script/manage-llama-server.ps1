@@ -168,8 +168,8 @@ function Get-LocalServerTelemetry {
         $telemetry.metricSamples = $metricLines
         $telemetry.metricsAvailable = ($metricLines.Count -gt 0)
         foreach ($line in $metricLines) {
-          if ($line -match "^(?:llamacpp:)?prompt_tokens_seconds\s+([0-9.eE+-]+)$") { $telemetry.promptTokensPerSecond = [double]$Matches[1] }
-          if ($line -match "^(?:llamacpp:)?tokens_predicted_seconds\s+([0-9.eE+-]+)$") { $telemetry.generationTokensPerSecond = [double]$Matches[1] }
+          if ($line -match "^(?:llamacpp:)?prompt_tokens_seconds(?:\{[^}]*\})?\s+([0-9.eE+-]+)$") { $telemetry.promptTokensPerSecond = [double]$Matches[1] }
+          if ($line -match "^(?:llamacpp:)?tokens_predicted_seconds(?:\{[^}]*\})?\s+([0-9.eE+-]+)$") { $telemetry.generationTokensPerSecond = [double]$Matches[1] }
         }
       }
     } catch { }
