@@ -190,50 +190,74 @@ if ($Action -eq "Benchmark") {
   }
   $benchmarkPort = [int]$state.port
   $benchmarkUri = "http://127.0.0.1:$benchmarkPort/v1/completions"
-  $benchmarkPrompt = "Write a concise Python function that validates a list of integers, removes duplicates while preserving order, and includes a short docstring. Return code only."
-  $requestBody = @{ model = "wicked-local"; prompt = $benchmarkPrompt; max_tokens = 96; temperature = 0; stream = $false } | ConvertTo-Json -Depth 4
+  $promptSuite = @(
+    [ordered]@{ id = "code"; prompt = "Write a concise Python function that validates a list of integers, removes duplicates while preserving order, and includes a short docstring. Return code only." },
+    [ordered]@{ id = "reasoning"; prompt = "A job takes 8 minutes on one worker. Four independent identical jobs run concurrently on four workers with no overhead. Explain the total elapsed time in one sentence." },
+    [ordered]@{ id = "structured"; prompt = "Return a JSON object with keys name, language, and features. Use name Wicked Code, language TypeScript, and features as an array containing local inference and profiling. Return valid JSON only." }
+  )
   $beforeMemoryMB = $null
   try { $beforeMemoryMB = [Math]::Round((Get-Process -Id ([int]$state.pid) -ErrorAction Stop).WorkingSet64 / 1MB, 1) } catch { }
   $samples = @()
   $warmupsCompleted = 0
-  for ($run = 0; $run -lt ($WarmupRuns + $SampleRuns); $run++) {
-    $timer = [System.Diagnostics.Stopwatch]::StartNew()
-    try {
-      $response = Invoke-RestMethod -Method Post -Uri $benchmarkUri -ContentType "application/json" -Body $requestBody -TimeoutSec 180
-    } catch {
-      throw "Local benchmark request failed on run $($run + 1). Confirm the server is healthy and supports the OpenAI-compatible /v1/completions endpoint. Details: $($_.Exception.Message)"
-    } finally {
-      $timer.Stop()
-    }
-    if ($run -lt $WarmupRuns) {
-      $warmupsCompleted++
-      continue
-    }
-    $completionTokens = $null
-    if ($response.usage -and $null -ne $response.usage.completion_tokens) { $completionTokens = [double]$response.usage.completion_tokens }
-    $generationTokens = $null
-    $generationMs = $null
-    if ($response.timings) {
-      if ($null -ne $response.timings.predicted_n) { $generationTokens = [double]$response.timings.predicted_n }
-      if ($null -ne $response.timings.predicted_ms) { $generationMs = [double]$response.timings.predicted_ms }
-    }
-    if (($null -eq $generationTokens -or $generationTokens -le 0) -and $null -ne $completionTokens) { $generationTokens = $completionTokens }
-    $tokensPerSecond = $null
-    $rateSource = "wall-clock"
-    if ($null -ne $generationTokens -and $generationTokens -gt 0) {
-      if ($null -ne $generationMs -and $generationMs -gt 0) {
-        $tokensPerSecond = [Math]::Round(($generationTokens / $generationMs) * 1000, 2)
-        $rateSource = "llama.cpp generation timing"
-      } elseif ($timer.Elapsed.TotalSeconds -gt 0) {
-        $tokensPerSecond = [Math]::Round($generationTokens / $timer.Elapsed.TotalSeconds, 2)
+  $promptSummaries = @()
+  foreach ($promptCase in $promptSuite) {
+    $promptSamples = @()
+    $requestBody = @{ model = "wicked-local"; prompt = $promptCase.prompt; max_tokens = 96; temperature = 0; stream = $false } | ConvertTo-Json -Depth 4
+    for ($run = 0; $run -lt ($WarmupRuns + $SampleRuns); $run++) {
+      $timer = [System.Diagnostics.Stopwatch]::StartNew()
+      try {
+        $response = Invoke-RestMethod -Method Post -Uri $benchmarkUri -ContentType "application/json" -Body $requestBody -TimeoutSec 180
+      } catch {
+        throw "Local benchmark request failed for prompt '$($promptCase.id)', run $($run + 1). Confirm the server is healthy and supports the OpenAI-compatible /v1/completions endpoint. Details: $($_.Exception.Message)"
+      } finally {
+        $timer.Stop()
       }
+      if ($run -lt $WarmupRuns) {
+        $warmupsCompleted++
+        continue
+      }
+      $completionTokens = $null
+      if ($response.usage -and $null -ne $response.usage.completion_tokens) { $completionTokens = [double]$response.usage.completion_tokens }
+      $generationTokens = $null
+      $generationMs = $null
+      if ($response.timings) {
+        if ($null -ne $response.timings.predicted_n) { $generationTokens = [double]$response.timings.predicted_n }
+        if ($null -ne $response.timings.predicted_ms) { $generationMs = [double]$response.timings.predicted_ms }
+      }
+      if (($null -eq $generationTokens -or $generationTokens -le 0) -and $null -ne $completionTokens) { $generationTokens = $completionTokens }
+      $tokensPerSecond = $null
+      $rateSource = "wall-clock"
+      if ($null -ne $generationTokens -and $generationTokens -gt 0) {
+        if ($null -ne $generationMs -and $generationMs -gt 0) {
+          $tokensPerSecond = [Math]::Round(($generationTokens / $generationMs) * 1000, 2)
+          $rateSource = "llama.cpp generation timing"
+        } elseif ($timer.Elapsed.TotalSeconds -gt 0) {
+          $tokensPerSecond = [Math]::Round($generationTokens / $timer.Elapsed.TotalSeconds, 2)
+        }
+      }
+      $sample = [ordered]@{
+        prompt = $promptCase.id
+        run = $promptSamples.Count + 1
+        latencyMs = [Math]::Round($timer.Elapsed.TotalMilliseconds, 1)
+        completionTokens = if ($null -ne $completionTokens) { [int]$completionTokens } else { $null }
+        generationTokensPerSecond = $tokensPerSecond
+        rateSource = $rateSource
+      }
+      $promptSamples += $sample
+      $samples += $sample
     }
-    $samples += [ordered]@{
-      run = $samples.Count + 1
-      latencyMs = [Math]::Round($timer.Elapsed.TotalMilliseconds, 1)
-      completionTokens = if ($null -ne $completionTokens) { [int]$completionTokens } else { $null }
-      generationTokensPerSecond = $tokensPerSecond
-      rateSource = $rateSource
+    $promptLatencies = @($promptSamples | ForEach-Object { [double]$_.latencyMs } | Sort-Object)
+    $promptMedianLatency = if ($promptLatencies.Count % 2 -eq 1) { $promptLatencies[[int][Math]::Floor($promptLatencies.Count / 2)] } else { ($promptLatencies[$promptLatencies.Count / 2 - 1] + $promptLatencies[$promptLatencies.Count / 2]) / 2 }
+    $promptRates = @($promptSamples | Where-Object { $null -ne $_.generationTokensPerSecond } | ForEach-Object { [double]$_.generationTokensPerSecond } | Sort-Object)
+    $promptMedianRate = $null
+    if ($promptRates.Count -gt 0) {
+      $promptMedianRate = if ($promptRates.Count % 2 -eq 1) { $promptRates[[int][Math]::Floor($promptRates.Count / 2)] } else { [Math]::Round(($promptRates[$promptRates.Count / 2 - 1] + $promptRates[$promptRates.Count / 2]) / 2, 2) }
+    }
+    $promptSummaries += [ordered]@{
+      prompt = $promptCase.id
+      sampleRuns = $promptSamples.Count
+      medianLatencyMs = [Math]::Round([double]$promptMedianLatency, 1)
+      medianGenerationTokensPerSecond = $promptMedianRate
     }
   }
   $afterMemoryMB = $null
@@ -258,9 +282,10 @@ if ($Action -eq "Benchmark") {
     memoryBeforeMB = $beforeMemoryMB
     memoryAfterMB = $afterMemoryMB
     memoryDeltaMB = if ($null -ne $beforeMemoryMB -and $null -ne $afterMemoryMB) { [Math]::Round($afterMemoryMB - $beforeMemoryMB, 1) } else { $null }
+    promptSummaries = $promptSummaries
     samples = $samples
     measuredAtUtc = [DateTime]::UtcNow.ToString("o")
-    note = "Single local prompt; compare only the same model, prompt, runtime build, and hardware. Wall-clock rates include request overhead when llama.cpp timing is unavailable."
+    note = "Three-prompt local suite (code, reasoning, structured output); compare only the same model, suite, runtime build, and hardware. Wall-clock rates include request overhead when llama.cpp timing is unavailable."
   }
   Write-Output ("BENCHMARK_JSON:" + ($report | ConvertTo-Json -Depth 6 -Compress))
   exit 0
