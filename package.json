@@ -31,7 +31,8 @@
     "prepare": "husky",
     "random": "echo 'Random script'",
     "sso": "aws sso login --sso-session=opencode --no-browser",
-    "test": "echo 'do not run tests from root' && exit 1"
+    "test": "echo 'do not run tests from root' && exit 1",
+    "export:training": "bun run script/export-training-dataset.ts"
   },
   "workspaces": {
     "packages": [
