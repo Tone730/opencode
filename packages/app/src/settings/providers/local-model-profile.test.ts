@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { assessLocalModelVariant, classifyLocalQuantization, estimateLocalKvCacheGB, planLocalInference, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
+import { assessLocalModelVariant, classifyLocalQuantization, estimateLocalKvCacheGB, planLocalInference, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, recommendLocalServerRecovery, removeLocalInferenceProfile, upsertLocalInferenceProfile } from "./local-model-profile"
 
 const windowsAmd = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
 
@@ -198,4 +198,20 @@ test("GGUF quantization classifier handles common K-quants, IQ, and missing tags
   expect(classifyLocalQuantization("model-IQ3_M.gguf")).toBe("IQ3_M")
   expect(classifyLocalQuantization("model-Q8_0.gguf")).toBe("Q8_0")
   expect(classifyLocalQuantization("model-f16.gguf")).toBeUndefined()
+})
+
+
+test("startup recovery classifies allocation failures and proposes conservative settings", () => {
+  const recovery = recommendLocalServerRecovery("CUDA error: out of memory; failed to allocate buffer", { contextTokens: 8192, gpuLayers: 80, batchSize: 256, ubatchSize: 128, backend: "CUDA" })
+  expect(recovery.kind).toBe("memory")
+  expect(recovery.retry).toEqual({ contextTokens: 4096, gpuLayers: 40, batchSize: 128, ubatchSize: 64 })
+  expect(recovery.steps.join(" ")).toContain("not treated as pooled VRAM")
+})
+
+test("startup recovery distinguishes backend, invalid model, port, and unknown failures", () => {
+  const current = { contextTokens: 4096, gpuLayers: 99, batchSize: 256, ubatchSize: 128, backend: "Auto" as const }
+  expect(recommendLocalServerRecovery("Vulkan device initialization failed", current).kind).toBe("gpu-backend")
+  expect(recommendLocalServerRecovery("GGUF validation failed: invalid file signature", current).kind).toBe("model-format")
+  expect(recommendLocalServerRecovery("address already in use", current).kind).toBe("port-conflict")
+  expect(recommendLocalServerRecovery("unexpected exit", current).kind).toBe("unknown")
 })
