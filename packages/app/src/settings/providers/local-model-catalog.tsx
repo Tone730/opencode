@@ -769,7 +769,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
             <div class="flex flex-wrap gap-2">
               <input class="min-w-0 flex-1 rounded-md border border-border-base bg-background-base px-3 py-2 text-13-regular text-v2-text-text-base" aria-label="Profile name" placeholder="e.g. Qwen 7B daily" value={profileName()} onInput={(event) => setProfileName(event.currentTarget.value)} />
               <Button size="normal" variant="secondary" disabled={!profileName().trim()} onClick={() => {
-                const next = { name: profileName().trim(), modelPath: serverModelPath(), port: serverPort(), context: serverContext(), gpuLayers: serverGpuLayers(), threads: serverThreads(), batchSize: serverBatchSize(), ubatchSize: serverUbatchSize() }
+                const next = { name: profileName().trim(), modelPath: serverModelPath(), port: serverPort(), context: serverContext(), gpuLayers: serverGpuLayers(), threads: serverThreads(), batchSize: serverBatchSize(), ubatchSize: serverUbatchSize(), backend: serverBackend() }
                 setSavedProfiles((current) => upsertLocalInferenceProfile(current, next))
                 setSelectedProfile(next.name)
                 showToast({ variant: "success", title: "Inference profile saved", description: "This profile is stored in this browser on this device." })
