@@ -293,7 +293,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
     try {
       const model = serverModelPath().trim().replace(/'/g, "''")
       const args = action === "Start" ? ` -ModelPath '${model}' -Port ${port} -Context ${context} -GpuLayers ${gpuLayers} -Backend ${serverBackend()} -Threads ${threads} -BatchSize ${batchSize} -UbatchSize ${ubatchSize}` : ` -Port ${port}`
-      const command = `if ('${action}' -eq 'Start') { $scriptRoot = Join-Path $env:LOCALAPPDATA 'WickedCode\\scripts'; New-Item -ItemType Directory -Force -Path $scriptRoot | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/83ba27f0e9db83356b2498d142206e5f6c3027ed/script/inspect-gguf.ps1' -OutFile (Join-Path $scriptRoot 'inspect-gguf.ps1') }; $source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/4d8adbf33498f459a9c2d51c98acc3aec0f406bb/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
+      const command = `if ('${action}' -eq 'Start') { $scriptRoot = Join-Path $env:LOCALAPPDATA 'WickedCode\\scripts'; New-Item -ItemType Directory -Force -Path $scriptRoot | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/83ba27f0e9db83356b2498d142206e5f6c3027ed/script/inspect-gguf.ps1' -OutFile (Join-Path $scriptRoot 'inspect-gguf.ps1') }; $source = (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/Tone730/opencode/56067a21eee61054489cedca86c32ca7123047e1/script/manage-llama-server.ps1').Content; & ([scriptblock]::Create($source)) -Action ${action}${args}`
       const encodedCommand = encodePowerShellCommand(command)
       const created = await server.api.shell.create({
         command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedCommand}`,
@@ -320,12 +320,15 @@ export function LocalModelCatalog(props: { directory?: string }) {
             const reportLine = output.split(/\r?\n/).find((line) => line.startsWith("DIAGNOSTICS_JSON:"))
             if (reportLine) {
               try {
-                const report = JSON.parse(reportLine.slice("DIAGNOSTICS_JSON:".length)) as { status?: string; pid?: number; port?: number; model?: string; hints?: string[]; stdout?: string[]; stderr?: string[] }
+                const report = JSON.parse(reportLine.slice("DIAGNOSTICS_JSON:".length)) as { status?: string; pid?: number; port?: number; model?: string; backend?: string; devices?: { supported?: boolean; exitCode?: number | null; summary?: string }; hints?: string[]; stdout?: string[]; stderr?: string[] }
                 displayOutput = [
                   `Status: ${report.status ?? "unknown"}`,
                   report.pid ? `PID: ${report.pid}` : "",
                   report.port ? `Port: ${report.port}` : "",
                   report.model ? `Model: ${report.model}` : "",
+                  report.backend ? `Runtime backend: ${report.backend}` : "",
+                  report.devices ? `Device enumeration: ${report.devices.supported ? "available" : "unavailable"}${report.devices.exitCode === null || report.devices.exitCode === undefined ? "" : ` (exit ${report.devices.exitCode})`}` : "",
+                  report.devices?.summary ? `Devices: ${report.devices.summary}` : "",
                   "",
                   "Recovery suggestions:",
                   ...(report.hints ?? []).map((hint) => `• ${hint}`),
