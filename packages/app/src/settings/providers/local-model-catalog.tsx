@@ -311,7 +311,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
           const stopped = output.includes("STOPPED") || output.includes("STOP_REQUESTED")
           let displayOutput = output.trim() || "Command completed."
           if (action === "Diagnostics") {
-            const reportLine = output.split(/\\r?\\n/).find((line) => line.startsWith("DIAGNOSTICS_JSON:"))
+            const reportLine = output.split(/\r?\n/).find((line) => line.startsWith("DIAGNOSTICS_JSON:"))
             if (reportLine) {
               try {
                 const report = JSON.parse(reportLine.slice("DIAGNOSTICS_JSON:".length)) as { status?: string; pid?: number; port?: number; model?: string; hints?: string[]; stdout?: string[]; stderr?: string[] }
@@ -329,7 +329,7 @@ export function LocalModelCatalog(props: { directory?: string }) {
                   "",
                   "Recent server errors:",
                   ...(report.stderr ?? []),
-                ].filter((line) => line !== "").join("\\n")
+                ].filter((line) => line !== "").join("\n")
               } catch { displayOutput = output.trim() }
             }
           }
