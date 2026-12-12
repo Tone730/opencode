@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { assessLocalModelVariant, classifyLocalQuantization, estimateLocalKvCacheGB, planLocalInference, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, recommendLocalServerRecovery, removeLocalInferenceProfile, upsertLocalInferenceProfile, createLocalInferencePerformanceSnapshot, upsertLocalInferencePerformanceSnapshot } from "./local-model-profile"
+import { assessLocalModelVariant, classifyLocalQuantization, estimateLocalKvCacheGB, planLocalInference, parseLocalHardwareReport, localInferenceDefaults, recommendLocalModels, recommendLocalServerRecovery, removeLocalInferenceProfile, upsertLocalInferenceProfile, createLocalInferencePerformanceSnapshot, upsertLocalInferencePerformanceSnapshot, assessLocalBenchmarkMemoryPressure } from "./local-model-profile"
 
 const windowsAmd = { platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 } as const
 
@@ -257,6 +257,39 @@ test("performance history retains only five configurations per model and caps to
   expect(snapshots.length).toBeLessThanOrEqual(40)
 })
 
+
+test("benchmark history retains five runs per configuration and recommendations use per-configuration medians", async () => {
+  const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
+  let history = [] as ReturnType<typeof upsertLocalInferencePerformanceSnapshot>
+  for (const [index, rate] of [20, 22, 21, 24, 23, 100].entries()) {
+    history = upsertLocalInferencePerformanceSnapshot(history, {
+      model: "qwen.gguf", configuration: "backend=Vulkan", source: "benchmark",
+      capturedAt: index + 1, generationTokensPerSecond: rate, medianLatencyMs: 100 + index,
+    })
+  }
+  expect(history.filter((item) => item.configuration === "backend=Vulkan")).toHaveLength(5)
+  for (const [index, rate] of [30, 32, 31].entries()) {
+    history = upsertLocalInferencePerformanceSnapshot(history, {
+      model: "qwen.gguf", configuration: "backend=CUDA", source: "benchmark",
+      capturedAt: 10 + index, generationTokensPerSecond: rate, medianLatencyMs: 80 + index,
+      processWorkingSetMB: 5000 + index * 100, peakMemoryAboveBaselineMB: 700 + index * 10,
+    })
+  }
+  const result = recommendLocalInferenceConfiguration(history, "qwen.gguf")
+  expect(result).toMatchObject({
+    metric: "generation", comparedConfigurations: 2, bestRunCount: 3,
+    best: { configuration: "backend=CUDA", generationTokensPerSecond: 31, medianLatencyMs: 81 },
+    bestPeakWorkingSetMB: 5200, bestPeakMemoryAboveBaselineMB: 720,
+  })
+})
+
+test("benchmark memory assessment is explicit about unknown, elevated, and high process footprints", () => {
+  expect(assessLocalBenchmarkMemoryPressure().level).toBe("unknown")
+  expect(assessLocalBenchmarkMemoryPressure(10_000, 16).level).toBe("elevated")
+  expect(assessLocalBenchmarkMemoryPressure(14_000, 16).level).toBe("high")
+  expect(assessLocalBenchmarkMemoryPressure(2_000, 16).level).toBe("normal")
+  expect(assessLocalBenchmarkMemoryPressure(14_000, 16).message).toContain("installed system RAM")
+})
 
 test("configuration recommendations compare only the same model and shared throughput metrics", async () => {
   const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
