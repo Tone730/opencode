@@ -152,10 +152,10 @@ function Get-LocalServerTelemetry {
   if (Test-Path -LiteralPath $logPath) { $recentLog += @(Get-Content -LiteralPath $logPath -Tail 80 -ErrorAction SilentlyContinue) }
   if (Test-Path -LiteralPath $logErrorPath) { $recentLog += @(Get-Content -LiteralPath $logErrorPath -Tail 80 -ErrorAction SilentlyContinue) }
   foreach ($line in $recentLog) {
-    if ([string]$line -match "(?i)eval time\\s*=\\s*[\\d.]+\\s*ms\\s*/\\s*[\\d,]+\\s*tokens\\s*\\(([\\d.]+)\\s*tokens per second\\)") {
+    if ([string]$line -match "(?i)eval time\s*=\s*[\d.]+\s*ms\s*/\s*[\d,]+\s*tokens\s*\(([\d.]+)\s*tokens per second\)") {
       $telemetry.generationTokensPerSecond = [double]$Matches[1]
     }
-    if ([string]$line -match "(?i)prompt eval time\\s*=\\s*[\\d.]+\\s*ms\\s*/\\s*[\\d,]+\\s*tokens\\s*\\(([\\d.]+)\\s*tokens per second\\)") {
+    if ([string]$line -match "(?i)prompt eval time\s*=\s*[\d.]+\s*ms\s*/\s*[\d,]+\s*tokens\s*\(([\d.]+)\s*tokens per second\)") {
       $telemetry.promptTokensPerSecond = [double]$Matches[1]
     }
   }
@@ -164,12 +164,12 @@ function Get-LocalServerTelemetry {
       # The server manager only targets the loopback API; no remote host is queried.
       $metricsResponse = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$([int]$ServerState.port)/metrics" -TimeoutSec 2
       if ($metricsResponse.StatusCode -eq 200) {
-        $metricLines = @(([string]$metricsResponse.Content -split "`r?`n") | Where-Object { $_ -match "^(llamacpp:)?(prompt_tokens_seconds|predicted_tokens_seconds|tokens_predicted_total|prompt_tokens_total|kv_cache_usage_ratio|requests_processing)(\{|\s|$)" } | Select-Object -First 12)
+        $metricLines = @(([string]$metricsResponse.Content -split "`r?`n") | Where-Object { $_ -match "^(llamacpp:)?(prompt_tokens_seconds|tokens_predicted_seconds|tokens_predicted_total|prompt_tokens_total|kv_cache_usage_ratio|requests_processing)(\{|\s|$)" } | Select-Object -First 12)
         $telemetry.metricSamples = $metricLines
         $telemetry.metricsAvailable = ($metricLines.Count -gt 0)
         foreach ($line in $metricLines) {
-          if ($line -match "^(?:llamacpp:)?prompt_tokens_seconds\\s+([0-9.eE+-]+)$") { $telemetry.promptTokensPerSecond = [double]$Matches[1] }
-          if ($line -match "^(?:llamacpp:)?predicted_tokens_seconds\\s+([0-9.eE+-]+)$") { $telemetry.generationTokensPerSecond = [double]$Matches[1] }
+          if ($line -match "^(?:llamacpp:)?prompt_tokens_seconds\s+([0-9.eE+-]+)$") { $telemetry.promptTokensPerSecond = [double]$Matches[1] }
+          if ($line -match "^(?:llamacpp:)?tokens_predicted_seconds\s+([0-9.eE+-]+)$") { $telemetry.generationTokensPerSecond = [double]$Matches[1] }
         }
       }
     } catch { }
