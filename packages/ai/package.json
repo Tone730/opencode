@@ -157,7 +157,8 @@
     "./providers/zai-coding-plan/messages": "./src/providers/zai-coding-plan/messages.ts",
     "./providers/zai-coding-plan/responses": "./src/providers/zai-coding-plan/responses.ts",
     "./providers/zai/chat": "./src/providers/zai/chat.ts",
-    "./providers/zai/images": "./src/providers/zai/images.ts"
+    "./providers/zai/images": "./src/providers/zai/images.ts",
+    "./providers/deepseek-anthropic": "./src/providers/deepseek-anthropic.ts"
   },
   "devDependencies": {
     "@clack/prompts": "1.0.0-alpha.1",
