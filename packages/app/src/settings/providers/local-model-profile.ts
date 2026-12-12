@@ -773,6 +773,8 @@ export function createLocalInferencePerformanceSnapshot(
   const finite = (value: number | undefined) => value !== undefined && Number.isFinite(value) && value >= 0
   const snapshot: LocalInferencePerformanceSnapshot = { model, capturedAt }
   if (configuration?.trim()) snapshot.configuration = configuration.trim()
+  if (typeof telemetry.runtimeFingerprint === "string" && telemetry.runtimeFingerprint.trim()) snapshot.runtimeFingerprint = telemetry.runtimeFingerprint.trim()
+  if (typeof telemetry.hardwareFingerprint === "string" && telemetry.hardwareFingerprint.trim()) snapshot.hardwareFingerprint = telemetry.hardwareFingerprint.trim()
   if (finite(telemetry.promptTokensPerSecond)) snapshot.promptTokensPerSecond = telemetry.promptTokensPerSecond
   if (finite(telemetry.generationTokensPerSecond)) snapshot.generationTokensPerSecond = telemetry.generationTokensPerSecond
   if (finite(telemetry.processWorkingSetMB)) snapshot.processWorkingSetMB = telemetry.processWorkingSetMB
@@ -827,6 +829,8 @@ export function loadLocalInferencePerformanceSnapshots(): LocalInferencePerforma
       typeof item.capturedAt === "number" && Number.isFinite(item.capturedAt) &&
       (item.configuration === undefined || typeof item.configuration === "string") &&
       (item.source === undefined || item.source === "benchmark" || item.source === "diagnostics") &&
+      (item.runtimeFingerprint === undefined || typeof item.runtimeFingerprint === "string") &&
+      (item.hardwareFingerprint === undefined || typeof item.hardwareFingerprint === "string") &&
       (item.promptTokensPerSecond === undefined || (typeof item.promptTokensPerSecond === "number" && Number.isFinite(item.promptTokensPerSecond) && item.promptTokensPerSecond >= 0)) &&
       (item.generationTokensPerSecond === undefined || (typeof item.generationTokensPerSecond === "number" && Number.isFinite(item.generationTokensPerSecond) && item.generationTokensPerSecond >= 0)) &&
       (item.processWorkingSetMB === undefined || (typeof item.processWorkingSetMB === "number" && Number.isFinite(item.processWorkingSetMB) && item.processWorkingSetMB >= 0)) &&
