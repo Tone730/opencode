@@ -350,6 +350,18 @@ export function LocalModelCatalog(props: { directory?: string }) {
             if (!reportLine) throw new Error(output.trim() || "Benchmark completed without a structured report.")
             const report = JSON.parse(reportLine.slice("BENCHMARK_JSON:".length)) as NonNullable<ReturnType<typeof benchmarkResult>>
             setBenchmarkResult(report)
+            const benchmarkSnapshot = createLocalInferencePerformanceSnapshot(serverModelPath(), {
+              generationTokensPerSecond: report.medianGenerationTokensPerSecond ?? undefined,
+              processWorkingSetMB: report.memoryAfterMB ?? undefined,
+            }, Date.now(), [
+              `backend=${report.backend ?? serverBackend()}`,
+              `context=${report.context ?? serverContext()}`,
+              `GPU layers=${serverGpuLayers()}`,
+              `batch=${serverBatchSize()}`,
+              `ubatch=${serverUbatchSize()}`,
+              `tensor split=${serverTensorSplit().trim() || "auto"}`,
+            ].join(" · "))
+            if (benchmarkSnapshot) setPerformanceSnapshots((current) => upsertLocalInferencePerformanceSnapshot(current, benchmarkSnapshot))
             displayOutput = [
               `Model: ${report.model}`,
               `Backend: ${report.backend ?? "unknown"} · Context: ${report.context ?? "unknown"}`,
