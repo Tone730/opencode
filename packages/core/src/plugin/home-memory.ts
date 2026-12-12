@@ -38,7 +38,7 @@ const MemoryToolInput = Schema.Struct({
   scope: Schema.optionalKey(Schema.Literals(["project", "personal"])),
 })
 
-function knowledgePath(directory: string, projectDirectory: string, scope: "project" | "personal") {
+export function knowledgePath(directory: string, projectDirectory: string, scope: "project" | "personal") {
   if (scope === "personal") return path.join(directory, "memory", "knowledge.json")
   const name = path.basename(projectDirectory).replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 48) || "project"
   const hash = createHash("sha256").update(path.resolve(projectDirectory).toLowerCase()).digest("hex").slice(0, 12)
