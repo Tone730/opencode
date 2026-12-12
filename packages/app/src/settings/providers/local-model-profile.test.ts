@@ -283,6 +283,24 @@ test("benchmark history retains five runs per configuration and recommendations 
   })
 })
 
+test("performance snapshots preserve runtime and hardware fingerprints", () => {
+  const snapshot = createLocalInferencePerformanceSnapshot("qwen.gguf", {
+    generationTokensPerSecond: 42,
+    runtimeFingerprint: "sha256:runtime-build-a",
+    hardwareFingerprint: "llama-device-list-a",
+  }, 123, "backend=Vulkan")
+  expect(snapshot).toMatchObject({
+    runtimeFingerprint: "sha256:runtime-build-a",
+    hardwareFingerprint: "llama-device-list-a",
+  })
+  const history = upsertLocalInferencePerformanceSnapshot([], { ...snapshot!, source: "benchmark" })
+  const next = upsertLocalInferencePerformanceSnapshot(history, {
+    ...snapshot!, source: "benchmark", capturedAt: 124,
+    runtimeFingerprint: "sha256:runtime-build-b",
+  })
+  expect(next).toHaveLength(2)
+})
+
 test("benchmark comparisons do not mix different runtime or GPU fingerprints", async () => {
   const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
   const base = [
