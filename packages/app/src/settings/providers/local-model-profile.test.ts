@@ -283,6 +283,16 @@ test("benchmark history retains five runs per configuration and recommendations 
   })
 })
 
+test("repeat samples from one configuration do not block fallback to a comparable prompt metric", async () => {
+  const { recommendLocalInferenceConfiguration } = await import("./local-model-profile")
+  const result = recommendLocalInferenceConfiguration([
+    { model: "qwen.gguf", configuration: "backend=Vulkan", source: "benchmark", capturedAt: 1, generationTokensPerSecond: 20, promptTokensPerSecond: 100 },
+    { model: "qwen.gguf", configuration: "backend=Vulkan", source: "benchmark", capturedAt: 2, generationTokensPerSecond: 21, promptTokensPerSecond: 110 },
+    { model: "qwen.gguf", configuration: "backend=CUDA", source: "benchmark", capturedAt: 3, promptTokensPerSecond: 130 },
+  ], "qwen.gguf")
+  expect(result).toMatchObject({ metric: "prompt", comparedConfigurations: 2, best: { configuration: "backend=CUDA", promptTokensPerSecond: 130 } })
+})
+
 test("benchmark memory assessment is explicit about unknown, elevated, and high process footprints", () => {
   expect(assessLocalBenchmarkMemoryPressure().level).toBe("unknown")
   expect(assessLocalBenchmarkMemoryPressure(10_000, 16).level).toBe("elevated")
