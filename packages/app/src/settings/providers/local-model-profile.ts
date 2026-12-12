@@ -442,6 +442,56 @@ export function planLocalInference(input: {
   }
 }
 
+export type LocalServerFailureKind = "memory" | "gpu-backend" | "model-format" | "port-conflict" | "unknown"
+
+export type LocalServerRecovery = {
+  kind: LocalServerFailureKind
+  title: string
+  steps: string[]
+  retry: { contextTokens?: number; gpuLayers?: number; batchSize?: number; ubatchSize?: number; backend?: "Auto" | "CUDA" | "Vulkan" | "CPU" }
+}
+
+/** Returns a conservative retry plan; it never changes settings or starts a server. */
+export function recommendLocalServerRecovery(
+  output: string,
+  current: { contextTokens: number; gpuLayers: number; batchSize: number; ubatchSize: number; backend: "Auto" | "CUDA" | "Vulkan" | "CPU" },
+): LocalServerRecovery {
+  const context = Math.max(512, Math.floor((Number.isFinite(current.contextTokens) ? current.contextTokens : 4096) / 2 / 256) * 256)
+  const gpuLayers = Math.max(0, Math.floor((Number.isFinite(current.gpuLayers) ? current.gpuLayers : 99) / 2))
+  const batchSize = Math.max(32, Math.floor((Number.isFinite(current.batchSize) ? current.batchSize : 256) / 2))
+  const ubatchSize = Math.max(16, Math.min(batchSize, Math.floor((Number.isFinite(current.ubatchSize) ? current.ubatchSize : 128) / 2)))
+  const text = output.toLowerCase()
+  if (/out of memory|not enough memory|failed to allocate|alloc(?:ation)? failed|cuda_error_out_of_memory|vk_error_out_of_device_memory/.test(text)) {
+    return { kind: "memory", title: "Memory allocation failure", steps: [
+      "Retry with context reduced to " + context.toLocaleString() + " tokens.",
+      "Reduce GPU layers from " + current.gpuLayers + " to " + gpuLayers + "; use 0 for CPU-only placement if system RAM can hold the model.",
+      "Reduce batch / micro-batch to " + batchSize + " / " + ubatchSize + ".",
+      "If allocation still fails, choose a smaller GGUF quantization and close memory-heavy applications. Separate GPUs are not treated as pooled VRAM.",
+    ], retry: { contextTokens: context, gpuLayers, batchSize, ubatchSize } }
+  }
+  if (/no device|vulkan.*(?:error|failed)|cuda.*(?:error|failed)|ggml.*backend|failed to initialize.*(?:cuda|vulkan)/.test(text)) {
+    return { kind: "gpu-backend", title: "GPU backend initialization failure", steps: [
+      "Confirm the selected runtime matches the installed GPU driver and that llama.cpp lists the intended device.",
+      "For AMD, retry with Vulkan; for NVIDIA, retry with CUDA or Vulkan if the installed runtime supports it.",
+      "If the backend remains unavailable, choose Auto or CPU with GPU layers set to 0. This changes no settings until you apply it.",
+    ], retry: { backend: "Auto", gpuLayers: 0 } }
+  }
+  if (/unsupported.*(?:tensor|architecture)|unknown model|failed to load model|invalid.*gguf|gguf validation failed|metadata inspection failed/.test(text)) {
+    return { kind: "model-format", title: "Model compatibility or file validation failure", steps: [
+      "Re-check the GGUF download and its metadata sidecar; re-download if the file is incomplete or invalid.",
+      "Choose a GGUF architecture and quantization supported by the installed llama.cpp runtime.",
+      "Do not repeatedly lower memory settings until the model file and runtime compatibility are confirmed.",
+    ], retry: {} }
+  }
+  if (/address already in use|bind.*failed|only one usage|port.*occupied/.test(text)) {
+    return { kind: "port-conflict", title: "Local port conflict", steps: ["Choose a different localhost port (1024–65535) or stop the application currently listening on the selected port."], retry: {} }
+  }
+  return { kind: "unknown", title: "No known startup failure signature", steps: [
+    "Review the latest stdout and stderr lines before changing settings.",
+    "As a diagnostic only, try context " + context + ", GPU layers " + gpuLayers + ", and batch / micro-batch " + batchSize + " / " + ubatchSize + ".",
+    "If the model is larger than available VRAM, use explicit partial GPU offload; ensure system RAM has sufficient headroom.",
+  ], retry: { contextTokens: context, gpuLayers, batchSize, ubatchSize } }
+}
 export type LocalServerRecommendation = {
   parameterBillions?: number
   contextTokens: number
