@@ -1,5 +1,6 @@
 export * as HomeMemoryPlugin from "./home-memory.js"
 
+import { ToolFailure } from "@opencode/ai/effect"
 import { define, type Context } from "@opencode/plugin/effect/plugin"
 import { AbsolutePath } from "@opencode/schema/schema"
 import { SessionID } from "@opencode/schema/session-id"
@@ -7,6 +8,7 @@ import type { SessionMessage } from "@opencode/schema/session-message"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { Cause, Clock, DateTime, Effect, Option, Schema, Semaphore } from "effect"
+import { createHash, randomUUID } from "node:crypto"
 import path from "path"
 import { Environment } from "../environment/index.js"
 import { Flag } from "../flag.js"
@@ -19,6 +21,44 @@ const MESSAGE_HEAD_LIMIT = 1_500
 const MESSAGE_TAIL_LIMIT = 2_500
 const SESSION_LIMIT = 40_000
 const TOTAL_LIMIT = 200_000
+
+const KnowledgeEntry = Schema.Struct({
+  id: Schema.String,
+  instruction: Schema.String,
+  response: Schema.String,
+  category: Schema.String,
+  created: Schema.String,
+})
+const MemoryToolInput = Schema.Struct({
+  action: Schema.Literals(["add", "list", "delete"]),
+  instruction: Schema.optionalKey(Schema.String),
+  response: Schema.optionalKey(Schema.String),
+  category: Schema.optionalKey(Schema.String),
+  id: Schema.optionalKey(Schema.String),
+  scope: Schema.optionalKey(Schema.Literals(["project", "personal"])),
+})
+
+function knowledgePath(directory: string, projectDirectory: string, scope: "project" | "personal") {
+  if (scope === "personal") return path.join(directory, "memory", "knowledge.json")
+  const name = path.basename(projectDirectory).replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 48) || "project"
+  const hash = createHash("sha256").update(path.resolve(projectDirectory).toLowerCase()).digest("hex").slice(0, 12)
+  return path.join(directory, "memory", "projects", name + "-" + hash, "knowledge.json")
+}
+
+export function upsertKnowledge(entries: ReadonlyArray<typeof KnowledgeEntry.Type>, input: {
+  instruction: string
+  response: string
+  category: string
+}) {
+  const key = input.instruction.trim().toLowerCase()
+  const existing = entries.find((entry) => entry.instruction.trim().toLowerCase() === key && entry.category === input.category)
+  const next = {
+    ...input,
+    id: existing?.id ?? randomUUID(),
+    created: existing?.created ?? new Date().toISOString(),
+  }
+  return [...entries.filter((entry) => entry.id !== next.id), next].slice(-1_000)
+}
 export const MAINTENANCE_METADATA_KEY = "homeMemoryMaintenance"
 
 const State = Schema.Struct({
@@ -101,6 +141,58 @@ export const Plugin = define({
         }),
       )
     })
+
+    // Explicitly taught facts complement daily memory maintenance. Project scope is isolated
+    // by a stable directory fingerprint; personal scope is shared across local projects.
+    yield* ctx.tool.transform((editor) => {
+      editor.add({
+        name: "remember",
+        description:
+          "Manage facts the user explicitly teaches Wicked Code. Use action=add when the user asks you to remember something or gives a lasting correction. Use action=list to review saved facts and action=delete to remove an outdated entry. Default scope is project so facts do not leak into unrelated projects; choose personal only when the user asks for a preference shared everywhere. Never save credentials or secrets.",
+        input: MemoryToolInput,
+        output: Schema.Struct({ saved: Schema.Boolean, count: Schema.Number }),
+        options: { codemode: false },
+        execute: (input) =>
+          Effect.gen(function* () {
+            const scope = input.scope ?? "project"
+            const file = knowledgePath(directory, ctx.location.directory, scope)
+            const raw = yield* fs.readFileStringSafe(file)
+            const entries = yield* Effect.try({
+              try: () => raw ? Schema.decodeUnknownSync(Schema.Array(KnowledgeEntry))(JSON.parse(raw)) : [],
+              catch: (cause) => new ToolFailure({ message: "Saved memory is invalid; refusing to overwrite it.", error: cause }),
+            })
+            if (input.action === "list") {
+              const visible = entries.slice(-100).reverse()
+              return {
+                output: { saved: false, count: entries.length },
+                content: visible.length
+                  ? visible.map((entry) => "#" + entry.id + " [" + entry.category + "] " + entry.instruction + " => " + entry.response).join("\n").slice(0, 12_000)
+                  : "No " + scope + " memories have been saved yet.",
+              }
+            }
+            if (input.action === "delete") {
+              if (!input.id?.trim()) return yield* new ToolFailure({ message: "Provide the id of the memory entry to delete." })
+              const next = entries.filter((entry) => entry.id !== input.id)
+              if (next.length === entries.length) return yield* new ToolFailure({ message: "No memory entry found with id " + input.id + "." })
+              yield* fs.writeWithDirs(file, JSON.stringify(next, null, 2))
+              return { output: { saved: false, count: next.length }, content: "Deleted memory entry " + input.id + "." }
+            }
+            const instruction = input.instruction?.trim() ?? ""
+            const response = input.response?.trim() ?? ""
+            if (!instruction || !response) return yield* new ToolFailure({ message: "Both instruction and response are required for action=add." })
+            if (instruction.length > 2_000 || response.length > 4_000) {
+              return yield* new ToolFailure({ message: "Memory entries are limited to 2,000 instruction characters and 4,000 response characters." })
+            }
+            const category = (input.category?.trim() || "general").slice(0, 40)
+            const next = upsertKnowledge(entries, { instruction, response, category })
+            yield* fs.writeWithDirs(file, JSON.stringify(next, null, 2))
+            return {
+              output: { saved: true, count: next.length },
+              content: "Saved " + scope + " memory. It will be available in future sessions in the matching scope.",
+            }
+          }).pipe(Effect.mapError((error) => error instanceof ToolFailure ? error : new ToolFailure({ message: "Unable to update saved memory.", error }))),
+      })
+    }).pipe(Effect.orDie)
 
     // Locations unload when idle, so this runs at most daily while any local location is active.
     const tick = runMaintenance({
