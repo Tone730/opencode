@@ -151,7 +151,7 @@ function Get-LocalServerTelemetry {
       # The server manager only targets the loopback API; no remote host is queried.
       $metricsResponse = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$([int]$ServerState.port)/metrics" -TimeoutSec 2
       if ($metricsResponse.StatusCode -eq 200) {
-        $metricLines = @(([string]$metricsResponse.Content -split "`r?`n") | Where-Object { $_ -match "^(llamacpp:)?(prompt_tokens_seconds|predicted_tokens_seconds|tokens_predicted_total|prompt_tokens_total|kv_cache_usage_ratio|requests_processing)(\\{|\\s|$)" } | Select-Object -First 12)
+        $metricLines = @(([string]$metricsResponse.Content -split "`r?`n") | Where-Object { $_ -match "^(llamacpp:)?(prompt_tokens_seconds|predicted_tokens_seconds|tokens_predicted_total|prompt_tokens_total|kv_cache_usage_ratio|requests_processing)(\{|\s|$)" } | Select-Object -First 12)
         $telemetry.metricSamples = $metricLines
         $telemetry.metricsAvailable = ($metricLines.Count -gt 0)
         foreach ($line in $metricLines) {
