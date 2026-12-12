@@ -102,12 +102,50 @@ $curlArgs += $downloadUri
 if ($LASTEXITCODE -ne 0) { throw "Hugging Face download failed with curl exit code $LASTEXITCODE. The partial file was kept for resume." }
 
 $hash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($selected.lfs.oid -match '^sha256:([a-fA-F0-9]{64})$') {
+if ($selected.lfs.oid -match '^sha256:([a-fA-F0-9]{64})
+$metadata = [ordered]@{
+  repo_id = $RepoId
+  filename = $Filename
+  revision = $Revision
+  downloaded_at_utc = [DateTime]::UtcNow.ToString("o")
+  size_bytes = (Get-Item -LiteralPath $target).Length
+  sha256 = $hash
+  license = $model.cardData.license
+  model_url = "https://huggingface.co/$RepoId"
+  file_url = $downloadUri
+}
+$metadataPath = "$target.wicked-model.json"
+$metadata | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $metadataPath -Encoding UTF8
+Write-Output "Verified and installed: $target"
+Write-Output "SHA256: $hash"
+Write-Output "License metadata: $($metadata.license)"
+) {
   $expected = $Matches[1].ToLowerInvariant()
   if ($hash -ne $expected) {
     Remove-Item -LiteralPath $partial -Force
     throw "SHA256 verification failed; incomplete or altered download was removed."
   }
+}
+
+# Reject obvious non-GGUF responses and truncated containers before installing.
+$partialInfo = Get-Item -LiteralPath $partial
+if ($partialInfo.Length -lt 24) {
+  Remove-Item -LiteralPath $partial -Force
+  throw "Downloaded file is too small to contain a GGUF header; the invalid partial file was removed."
+}
+$validationStream = [System.IO.File]::OpenRead($partial)
+try {
+  $validationReader = [System.IO.BinaryReader]::new($validationStream)
+  $magic = [System.Text.Encoding]::ASCII.GetString($validationReader.ReadBytes(4))
+  $version = $validationReader.ReadUInt32()
+  $tensorCount = $validationReader.ReadUInt64()
+  $metadataCount = $validationReader.ReadUInt64()
+} finally {
+  if ($validationReader) { $validationReader.Dispose() } else { $validationStream.Dispose() }
+}
+if ($magic -cne "GGUF" -or $version -lt 2 -or $version -gt 3 -or $tensorCount -eq 0 -or $tensorCount -gt 1000000 -or $metadataCount -eq 0 -or $metadataCount -gt 1000000) {
+  Remove-Item -LiteralPath $partial -Force
+  throw "Downloaded file has an invalid or unsupported GGUF header; the invalid partial file was removed."
 }
 Move-Item -LiteralPath $partial -Destination $target
 $metadata = [ordered]@{
