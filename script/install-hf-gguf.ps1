@@ -123,24 +123,7 @@ $curlArgs += $downloadUri
 if ($LASTEXITCODE -ne 0) { throw "Hugging Face download failed with curl exit code $LASTEXITCODE. The partial file was kept for resume." }
 
 $hash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($selected.lfs.oid -match '^sha256:([a-fA-F0-9]{64})
-$metadata = [ordered]@{
-  repo_id = $RepoId
-  filename = $Filename
-  revision = $Revision
-  downloaded_at_utc = [DateTime]::UtcNow.ToString("o")
-  size_bytes = (Get-Item -LiteralPath $target).Length
-  sha256 = $hash
-  license = $model.cardData.license
-  model_url = "https://huggingface.co/$RepoId"
-  file_url = $downloadUri
-}
-$metadataPath = "$target.wicked-model.json"
-$metadata | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $metadataPath -Encoding UTF8
-Write-Output "Verified and installed: $target"
-Write-Output "SHA256: $hash"
-Write-Output "License metadata: $($metadata.license)"
-) {
+if ($selected.lfs -and $selected.lfs.oid -match '^sha256:([a-fA-F0-9]{64})$') {
   $expected = $Matches[1].ToLowerInvariant()
   if ($hash -ne $expected) {
     Remove-Item -LiteralPath $partial -Force
