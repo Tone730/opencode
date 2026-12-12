@@ -32,6 +32,24 @@ $apiUri = "https://huggingface.co/api/models/$RepoId?blobs=true"
 $model = Invoke-RestMethod -Uri $apiUri -Headers $headers -Method Get
 $files = @($model.siblings | Where-Object { $_.rfilename -like '*.gguf' -and $_.rfilename -notmatch '(^|[/_-])mmproj([_-]|\.|$)|projector' })
 
+$hfConfig = $null
+try {
+  $configUri = "https://huggingface.co/$RepoId/resolve/$([uri]::EscapeDataString($Revision))/config.json"
+  $hfConfig = Invoke-RestMethod -Uri $configUri -Headers $headers -Method Get -TimeoutSec 20
+} catch {
+  # Some GGUF repositories omit config.json or require gated access; retain API metadata as fallback.
+}
+$architectureList = @($model.config.architectures | Where-Object { $_ })
+if ($architectureList.Count -eq 0 -and $hfConfig -and $hfConfig.architectures) { $architectureList = @($hfConfig.architectures | Where-Object { $_ }) }
+$modelType = [string]$model.config.model_type
+if ([string]::IsNullOrWhiteSpace($modelType) -and $hfConfig) { $modelType = [string]$hfConfig.model_type }
+$contextLength = 0
+if ($hfConfig) {
+  foreach ($key in @("max_position_embeddings", "max_sequence_length", "n_positions", "seq_length")) {
+    $candidate = $hfConfig.$key
+    if ($null -ne $candidate -and [long]$candidate -gt 0) { $contextLength = [long]$candidate; break }
+  }
+}
 if ($ListOnly) {
   $variants = @($files | ForEach-Object {
     $name = [string]$_.rfilename
@@ -46,13 +64,15 @@ if ($ListOnly) {
     }
   } | Sort-Object @{ Expression = { if ($_.quantization -eq "Q4_K_M") { 0 } elseif ($_.quantization -match '^Q4') { 1 } elseif ($_.quantization -match '^Q5') { 2 } else { 3 } } }, @{ Expression = { $_.sizeBytes } })
   if ($variants.Count -eq 0) { throw "No downloadable GGUF model files were found in this repository." }
-  $architecture = @($model.config.architectures | Where-Object { $_ }) -join ", "
+  $architecture = $architectureList -join ", "
   $metadata = [ordered]@{
     architecture = $architecture
-    modelType = [string]$model.config.model_type
+    modelType = $modelType
+    contextLength = $contextLength
     pipelineTag = [string]$model.pipeline_tag
     license = [string]$model.cardData.license
     gated = [bool]$model.gated
+    configMetadataSource = if ($hfConfig) { "config.json" } else { "model-api" }
     variants = @($variants)
   }
   Write-Output ("VARIANTS_JSON:" + ($metadata | ConvertTo-Json -Depth 6 -Compress))
