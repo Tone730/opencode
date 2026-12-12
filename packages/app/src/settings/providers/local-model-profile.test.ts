@@ -90,9 +90,11 @@ test("GGUF variant assessment distinguishes GPU fit, CPU offload, and oversized 
 
 
 test("hardware report parser applies detected AMD GPU and system memory", () => {
-  const report = parseLocalHardwareReport('HARDWARE_JSON:{"platform":"windows","gpuVendor":"amd","vramGB":12,"vramSource":"WMI","systemRamGB":16,"gpuAdapters":[{"name":"AMD Radeon","driverVersion":"1.2"}]}')
+  const report = parseLocalHardwareReport('HARDWARE_JSON:{"platform":"windows","gpuVendor":"amd","vramGB":12,"vramSource":"WMI","freeVramGB":7.5,"freeVramSource":"amdsmi","systemRamGB":16,"availableRamGB":9.25,"gpuAdapters":[{"name":"AMD Radeon","driverVersion":"1.2"}]}')
   expect(report?.profile).toEqual({ platform: "windows", gpuVendor: "amd", vramGB: 12, systemRamGB: 16 })
   expect(report?.vramDetected).toBe(true)
+  expect(report?.freeVramGB).toBe(7.5)
+  expect(report?.availableRamGB).toBe(9.25)
   expect(report?.gpuAdapters[0]?.name).toBe("AMD Radeon")
 })
 
